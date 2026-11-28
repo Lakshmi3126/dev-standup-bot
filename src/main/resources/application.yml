@@ -21,3 +21,9 @@ spring:
 
 server:
   port: ${SERVER_PORT:8082}
+
+slack:
+  oauth:
+    client-id: ${SLACK_CLIENT_ID}
+    client-secret: ${SLACK_CLIENT_SECRET}
+    redirect-uri: ${SLACK_REDIRECT_URI}

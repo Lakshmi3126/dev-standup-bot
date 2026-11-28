@@ -64,7 +64,8 @@ class StandUpAutomationServiceTest {
         team = new Team();
         team.setId(1L);
         team.setName("Engineering");
-        team.setWebhookUrl("webhook-url");
+        team.setSlackBotToken("xoxb-test-token");
+        team.setSlackChannelId("C_TEST");
     }
 
     @Test
@@ -153,9 +154,10 @@ class StandUpAutomationServiceTest {
 
         assertSame(digest, result);
         verify(notificationService).sendChannelMessage(
-                "webhook-url",
-                "Daily Standup Digest"
-        );
+        "xoxb-test-token",
+        "C_TEST",
+        "Daily Standup Digest"
+);
         verify(digestLogService).markSent(log, null);
     }
 
@@ -184,7 +186,8 @@ class StandUpAutomationServiceTest {
         assertSame(digest, result);
 
         verify(notificationService).sendChannelMessage(
-                "webhook-url",
+                "xoxb-test-token",
+                "C_TEST",
                 "Daily Standup Digest"
         );
 
@@ -214,7 +217,8 @@ class StandUpAutomationServiceTest {
         doThrow(new RuntimeException("Slack failed"))
                 .when(notificationService)
                 .sendChannelMessage(
-                        "webhook-url",
+                        "xoxb-test-token",
+                        "C_TEST",
                         "Daily Standup Digest"
                 );
 
@@ -247,7 +251,7 @@ class StandUpAutomationServiceTest {
                 .createPendingDigest(team, date);
 
         verify(notificationService, never())
-                .sendChannelMessage(anyString(), anyString());
+                .sendChannelMessage(anyString(), anyString(), anyString());
     }
 
     @Test
@@ -273,7 +277,7 @@ class StandUpAutomationServiceTest {
                 .createPendingDigest(team, date);
 
         verify(notificationService, never())
-                .sendChannelMessage(anyString(), anyString());
+                .sendChannelMessage(anyString(), anyString(), anyString());
     }
 
     private DailyDigestData createDigest(

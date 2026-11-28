@@ -195,9 +195,10 @@ blockerRepository.saveAll(activeBlockers);
                 slackMessageFormatter.formatBlockerAlert(content);
 
         notificationService.sendChannelMessage(
-                member.getTeam().getWebhookUrl(),
-                message
-        );
+        member.getTeam().getSlackBotToken(),
+        member.getTeam().getSlackChannelId(),
+        message
+);
     }
 
     private void sendUnresolvedBlockerAlert(
@@ -226,9 +227,10 @@ blockerRepository.saveAll(activeBlockers);
                 slackMessageFormatter.formatUnresolvedBlockerAlert(content);
 
         notificationService.sendChannelMessage(
-                member.getTeam().getWebhookUrl(),
-                message
-        );
+        member.getTeam().getSlackBotToken(),
+        member.getTeam().getSlackChannelId(),
+        message
+);
     }
 
     public List<BlockerResponse> getTeamBlockers(Long teamId) {

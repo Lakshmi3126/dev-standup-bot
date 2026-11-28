@@ -143,9 +143,10 @@ public class StandUpAutomationService {
                     slackMessageFormatter.formatDailyDigest(digest);
 
             notificationService.sendChannelMessage(
-                    team.getWebhookUrl(),
-                    message
-            );
+        team.getSlackBotToken(),
+        team.getSlackChannelId(),
+        message
+);
 
             digestLogService.markSent(log, null);
 

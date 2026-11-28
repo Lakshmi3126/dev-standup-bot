@@ -47,9 +47,12 @@ public class TeamService {
         team.setTimezone(request.getTimezone());
         team.setDeadline(request.getDeadline());
 
-        // Stored in database for the notification/Slack module.
-        // These values are never returned in TeamResponse.
-        team.setWebhookUrl(request.getWebhookUrl());
+        // Retained for backward compatibility with the existing API contract.
+        // OAuth credentials are used for current Slack channel notifications.
+        // Sensitive values are never returned in TeamResponse.
+        if (request.getWebhookUrl() != null && !request.getWebhookUrl().isBlank()) {
+                team.setWebhookUrl(request.getWebhookUrl());
+        }
         team.setSlackBotToken(request.getSlackBotToken());
         team.setSlackWorkspaceId(request.getSlackWorkspaceId());
 
@@ -114,7 +117,9 @@ public class TeamService {
         team.setName(request.getName());
         team.setTimezone(request.getTimezone());
         team.setDeadline(request.getDeadline());
-        team.setWebhookUrl(request.getWebhookUrl());
+        if (request.getWebhookUrl() != null && !request.getWebhookUrl().isBlank()) {
+                team.setWebhookUrl(request.getWebhookUrl());
+        }
 
         /*
          * IMPORTANT:

@@ -16,38 +16,18 @@ public class UpdateTeamRequest {
     @NotNull(message = "Deadline is required")
     private LocalTime deadline;
 
-    @NotBlank(message = "Webhook URL is required")
+    // Optional: existing value is preserved when omitted.
     private String webhookUrl;
 
-    public String getName() {
-        return name;
-    }
+    public String getName() { return name; }
+    public void setName(String name) { this.name = name; }
 
-    public void setName(String name) {
-        this.name = name;
-    }
+    public String getTimezone() { return timezone; }
+    public void setTimezone(String timezone) { this.timezone = timezone; }
 
-    public String getTimezone() {
-        return timezone;
-    }
+    public LocalTime getDeadline() { return deadline; }
+    public void setDeadline(LocalTime deadline) { this.deadline = deadline; }
 
-    public void setTimezone(String timezone) {
-        this.timezone = timezone;
-    }
-
-    public LocalTime getDeadline() {
-        return deadline;
-    }
-
-    public void setDeadline(LocalTime deadline) {
-        this.deadline = deadline;
-    }
-
-    public String getWebhookUrl() {
-        return webhookUrl;
-    }
-
-    public void setWebhookUrl(String webhookUrl) {
-        this.webhookUrl = webhookUrl;
-    }
+    public String getWebhookUrl() { return webhookUrl; }
+    public void setWebhookUrl(String webhookUrl) { this.webhookUrl = webhookUrl; }
 }

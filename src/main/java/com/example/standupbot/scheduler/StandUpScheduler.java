@@ -56,7 +56,7 @@ public class StandUpScheduler {
 
     @Scheduled(fixedRate = 60_000)
     public void pollTeams() {
-
+        log.info("StandUpScheduler poll running");
         List<Team> teams =
                 teamRepository.findByActiveTrue();
 
@@ -85,15 +85,16 @@ public class StandUpScheduler {
                 now.toLocalDate();
 
         LocalTime currentTime =
-                now.toLocalTime();
+                now.toLocalTime(); 
 
         DayOfWeek day =
                 today.getDayOfWeek();
 
-        if (day == DayOfWeek.SATURDAY
-                || day == DayOfWeek.SUNDAY) {
-            return;
-        }
+        
+        // if (day == DayOfWeek.SATURDAY
+        //         || day == DayOfWeek.SUNDAY) {
+        //     return;
+        // }
 
         LocalTime deadline =
                 team.getDeadline();
@@ -118,6 +119,11 @@ public class StandUpScheduler {
         // Keep checking after the deadline. The service skips SENT and fresh
         // PENDING digests, but can retry FAILED or abandoned PENDING digests.
         boolean deadlineReached = !currentTime.isBefore(deadline);
+
+        log.info(
+        "Team {}: currentTime={}, deadline={}, deadlineReached={}",
+        team.getId(), currentTime, deadline, deadlineReached
+);
 
         if (deadlineReached) {
             processDeadline(team, today);

@@ -16,58 +16,27 @@ public class CreateTeamRequest {
     @NotNull(message = "Deadline is required")
     private LocalTime deadline;
 
-    @NotBlank(message = "Webhook URL is required")
+    // Slack credentials are now supplied through the Slack OAuth connection flow.
+    // Kept optional for backward compatibility with older clients.
     private String webhookUrl;
-
-    @NotBlank(message = "Slack bot token is required")
     private String slackBotToken;
     private String slackWorkspaceId;
 
-    public String getName() {
-        return name;
-    }
+    public String getName() { return name; }
+    public void setName(String name) { this.name = name; }
 
-    public void setName(String name) {
-        this.name = name;
-    }
+    public String getTimezone() { return timezone; }
+    public void setTimezone(String timezone) { this.timezone = timezone; }
 
-    public String getTimezone() {
-        return timezone;
-    }
+    public LocalTime getDeadline() { return deadline; }
+    public void setDeadline(LocalTime deadline) { this.deadline = deadline; }
 
-    public void setTimezone(String timezone) {
-        this.timezone = timezone;
-    }
+    public String getWebhookUrl() { return webhookUrl; }
+    public void setWebhookUrl(String webhookUrl) { this.webhookUrl = webhookUrl; }
 
-    public LocalTime getDeadline() {
-        return deadline;
-    }
+    public String getSlackBotToken() { return slackBotToken; }
+    public void setSlackBotToken(String slackBotToken) { this.slackBotToken = slackBotToken; }
 
-    public void setDeadline(LocalTime deadline) {
-        this.deadline = deadline;
-    }
-
-    public String getWebhookUrl() {
-        return webhookUrl;
-    }
-
-    public void setWebhookUrl(String webhookUrl) {
-        this.webhookUrl = webhookUrl;
-    }
-
-    public String getSlackBotToken() {
-        return slackBotToken;
-    }
-
-    public void setSlackBotToken(String slackBotToken) {
-        this.slackBotToken = slackBotToken;
-    }
-
-    public String getSlackWorkspaceId() {
-        return slackWorkspaceId;
-    }
-    
-    public void setSlackWorkspaceId(String slackWorkspaceId) {
-        this.slackWorkspaceId = slackWorkspaceId;
-    }
+    public String getSlackWorkspaceId() { return slackWorkspaceId; }
+    public void setSlackWorkspaceId(String slackWorkspaceId) { this.slackWorkspaceId = slackWorkspaceId; }
 }

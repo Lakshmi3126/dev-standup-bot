@@ -1,6 +1,6 @@
 
 package com.example.standupbot.notification;
-
+import com.example.standupbot.notification.NotificationService;
 import org.springframework.stereotype.Service;
 
 @Service

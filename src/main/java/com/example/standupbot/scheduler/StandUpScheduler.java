@@ -55,23 +55,26 @@ public class StandUpScheduler {
     }
 
     @Scheduled(fixedRate = 60_000)
-    public void pollTeams() {
+        public void pollTeams() {
         log.info("StandUpScheduler poll running");
-        List<Team> teams =
-                teamRepository.findByActiveTrue();
+
+        List<Team> teams = teamRepository.findByActiveTrue();
 
         for (Team team : teams) {
-            try {
+                try {
+                log.info("Active team: id={}, name={}, channelId={}",
+                        team.getId(), team.getName(), team.getSlackChannelId());
+
                 processTeam(team);
-            } catch (Exception e) {
+                } catch (Exception e) {
                 log.error(
                         "Error processing team {}",
                         team.getId(),
                         e
                 );
-            }
+                }
         }
-    }
+        }
 
     private void processTeam(Team team) {
 

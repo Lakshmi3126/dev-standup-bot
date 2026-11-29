@@ -3,6 +3,8 @@ package com.example.standupbot.entity;
 import jakarta.persistence.*;
 
 import java.time.LocalDateTime;
+import java.util.LinkedHashSet;
+import java.util.Set;
 
 @Entity
 @Table(name = "member")
@@ -12,7 +14,6 @@ public class Member {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    // Every member must belong to a team.
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "team_id", nullable = false)
     private Team team;
@@ -29,7 +30,14 @@ public class Member {
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
 
-    // Getters and Setters
+    // A member can have multiple technical skills.
+    @ElementCollection(fetch = FetchType.LAZY)
+    @CollectionTable(
+            name = "member_skill",
+            joinColumns = @JoinColumn(name = "member_id")
+    )
+    @Column(name = "skill", nullable = false, length = 100)
+    private Set<String> skills = new LinkedHashSet<>();
 
     public Long getId() {
         return id;
@@ -77,5 +85,15 @@ public class Member {
 
     public void setCreatedAt(LocalDateTime createdAt) {
         this.createdAt = createdAt;
+    }
+
+    public Set<String> getSkills() {
+        return skills;
+    }
+
+    public void setSkills(Set<String> skills) {
+        this.skills = skills != null
+                ? new LinkedHashSet<>(skills)
+                : new LinkedHashSet<>();
     }
 }

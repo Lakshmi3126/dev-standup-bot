@@ -9,7 +9,9 @@
 
 # Mobile Tools for Java (J2ME)
 .mtj.tmp/
-
+.env
+.env.*
+!.env.example
 # Package Files #
 *.jar
 *.war

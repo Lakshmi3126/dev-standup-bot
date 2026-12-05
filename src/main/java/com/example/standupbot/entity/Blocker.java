@@ -101,5 +101,32 @@ public class Blocker {
 
     public void setStatus(Status status) {
         this.status = status;
+        if (status != null) {
+            this.lifecycleStatus = switch (status) {
+                case ACTIVE -> LifecycleStatus.OPEN;
+                case UNRESOLVED -> LifecycleStatus.BLOCKED;
+                case RESOLVED -> LifecycleStatus.RESOLVED;
+            };
+        }
     }
+    public enum LifecycleStatus { OPEN, ASSIGNED, IN_PROGRESS, BLOCKED, RESOLVED, CLOSED }
+    @Column(name="assigned_member_id") private Long assignedMemberId;
+    @Column(name="assigned_by_member_id") private Long assignedByMemberId;
+    @Column(name="assigned_at") private Instant assignedAt;
+    @Column(name="resolution_deadline") private Instant resolutionDeadline;
+    @Enumerated(EnumType.STRING) @Column(name="lifecycle_status", nullable=false) private LifecycleStatus lifecycleStatus = LifecycleStatus.OPEN;
+    @Column(name="resolution_description", columnDefinition="TEXT") private String resolutionDescription;
+    @Column(name="resolution_notes", columnDefinition="TEXT") private String resolutionNotes;
+    @Column(name="resolved_by_member_id") private Long resolvedByMemberId;
+    @Column(name="resolved_at") private Instant resolvedAt;
+    public Long getAssignedMemberId(){return assignedMemberId;} public void setAssignedMemberId(Long v){assignedMemberId=v;}
+    public Long getAssignedByMemberId(){return assignedByMemberId;} public void setAssignedByMemberId(Long v){assignedByMemberId=v;}
+    public Instant getAssignedAt(){return assignedAt;} public void setAssignedAt(Instant v){assignedAt=v;}
+    public Instant getResolutionDeadline(){return resolutionDeadline;} public void setResolutionDeadline(Instant v){resolutionDeadline=v;}
+    public LifecycleStatus getLifecycleStatus(){return lifecycleStatus;} public void setLifecycleStatus(LifecycleStatus v){lifecycleStatus=v;this.status=v==null?this.status:switch(v){case OPEN,ASSIGNED,IN_PROGRESS->Status.ACTIVE;case BLOCKED->Status.UNRESOLVED;case RESOLVED,CLOSED->Status.RESOLVED;};}
+    public String getResolutionDescription(){return resolutionDescription;} public void setResolutionDescription(String v){resolutionDescription=v;}
+    public String getResolutionNotes(){return resolutionNotes;} public void setResolutionNotes(String v){resolutionNotes=v;}
+    public Long getResolvedByMemberId(){return resolvedByMemberId;} public void setResolvedByMemberId(Long v){resolvedByMemberId=v;}
+    public Instant getResolvedAt(){return resolvedAt;} public void setResolvedAt(Instant v){resolvedAt=v;}
+
 }

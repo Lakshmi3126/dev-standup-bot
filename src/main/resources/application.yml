@@ -27,3 +27,9 @@ slack:
     client-id: ${SLACK_CLIENT_ID}
     client-secret: ${SLACK_CLIENT_SECRET}
     redirect-uri: ${SLACK_REDIRECT_URI}
+
+gemini:
+  api-key: ${GEMINI_API_KEY}
+  model: ${GEMINI_MODEL:gemini-3.8-flash}
+  connect-timeout: ${GEMINI_CONNECT_TIMEOUT:5s}
+  read-timeout: ${GEMINI_READ_TIMEOUT:30s}

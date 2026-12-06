@@ -2,9 +2,9 @@
 package com.example.standupbot.service;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
-import org.springframework.core.ParameterizedTypeReference;
 
 import java.util.List;
 
@@ -14,19 +14,42 @@ public class GitHubClient {
     private final RestClient restClient;
 
     public GitHubClient() {
-        this.restClient = RestClient.create();
+        this.restClient = RestClient.builder()
+                .baseUrl("https://api.github.com")
+                .defaultHeader("Accept", "application/vnd.github+json")
+                .defaultHeader("X-GitHub-Api-Version", "2022-11-28")
+                .build();
+    }
+
+    // Fetch repository details using its stable GitHub repository ID.
+    public GitHubRepositoryDetails fetchRepository(
+            Long githubRepoId,
+            String installationToken
+    ) {
+        if (githubRepoId == null || githubRepoId <= 0
+                || installationToken == null
+                || installationToken.isBlank()) {
+            throw new IllegalArgumentException(
+                    "Repository ID and installation token are required"
+            );
+        }
+
+        return restClient.get()
+                .uri("/repositories/{repositoryId}", githubRepoId)
+                .header("Authorization", "Bearer " + installationToken)
+                .retrieve()
+                .body(GitHubRepositoryDetails.class);
     }
 
     public List<GitHubCommit> fetchCommits(
             String owner,
             String repo,
-            String installationToken) {
-
+            String installationToken
+    ) {
         if (owner == null || owner.isBlank()
                 || repo == null || repo.isBlank()
                 || installationToken == null
                 || installationToken.isBlank()) {
-
             throw new IllegalArgumentException(
                     "Owner, repository and token are required"
             );
@@ -34,29 +57,33 @@ public class GitHubClient {
 
         List<GitHubCommit> commits = restClient.get()
                 .uri(
-                    "https://api.github.com/repos/{owner}/{repo}/commits?per_page=100",
-                    owner,
-                    repo
+                        "/repos/{owner}/{repo}/commits?per_page=100",
+                        owner,
+                        repo
                 )
-                .header(
-                    "Authorization",
-                    "Bearer " + installationToken
-                )
-                .header(
-                    "Accept",
-                    "application/vnd.github+json"
-                )
-                .header(
-                    "X-GitHub-Api-Version",
-                    "2022-11-28"
-                )
+                .header("Authorization", "Bearer " + installationToken)
                 .retrieve()
                 .body(new ParameterizedTypeReference<List<GitHubCommit>>() {});
 
         return commits == null ? List.of() : commits;
     }
 
-    // Represents one GitHub commit
+    // GitHub repository response.
+    public record GitHubRepositoryDetails(
+            Long id,
+            String name,
+
+            @JsonProperty("full_name")
+            String fullName,
+
+            GitHubRepositoryOwner owner
+    ) {}
+
+    public record GitHubRepositoryOwner(
+            String login
+    ) {}
+
+    // Represents one GitHub commit.
     public record GitHubCommit(
             String sha,
 
@@ -68,21 +95,19 @@ public class GitHubClient {
             GitHubUser author
     ) {}
 
-    // Commit information
     public record CommitDetails(
             String message,
             CommitAuthor author
     ) {}
 
-    // Commit author details
     public record CommitAuthor(
             String name,
             String email,
             String date
     ) {}
 
-    // GitHub account information
     public record GitHubUser(
-            String login
+        Long id,
+        String login
     ) {}
 }

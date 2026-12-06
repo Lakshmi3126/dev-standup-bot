@@ -198,6 +198,47 @@ GET /api/teams/{teamId}/standups/today
 
 ---
 
+# 6. STANDUP CLAIM VERIFICATION
+
+## Verify Yesterday's Work
+
+GET /api/teams/{teamId}/standups/{standupId}/verification
+
+Compares the member's yesterday claim with GitHub commits
+associated with their mapped GitHub account.
+
+Example response:
+
+{
+  "standupId": 101,
+  "teamId": 1,
+  "memberId": 1,
+  "standupDate": "2026-12-05",
+  "claim": "Completed login API",
+  "status": "SUPPORTED",
+  "evidenceCount": 2,
+  "matchingTerms": ["login", "API"],
+  "explanation": "GitHub commit messages contain matching terms.",
+  "evidence": [
+    {
+      "commitSha": "abc123",
+      "message": "Implement login API endpoint",
+      "commitUrl": "https://github.com/example/repo/commit/abc123",
+      "committedAt": "2026-12-04T10:30:00Z"
+    }
+  ]
+}
+
+Possible statuses:
+
+- SUPPORTED
+- PARTIALLY_SUPPORTED
+- NO_MATCHING_EVIDENCE
+- NEEDS_REVIEW
+
+Note: GitHub activity is supporting evidence only. No matching
+commits does not prove that the reported work was not completed.
+
 # 6. DIGEST API
 
 ## Get Today's Digest
@@ -274,3 +315,88 @@ Example:
 6. Document new endpoints here before implementation.
 7. Never return `slackBotToken` or `webhookUrl` in any response body — write-only fields.
 8. No auth is enforced in v1 (see §1 Security Note); do not assume caller identity in business logic.
+
+# 11. GITHUB INTEGRATION APIs
+
+## Trigger GitHub Synchronization
+
+POST `/api/teams/{teamId}/github/sync`
+
+Triggers synchronization for all active GitHub repositories connected to the specified team.
+
+Request: No request body required.
+
+Response example:
+
+```json
+{
+  "teamId": 1,
+  "repositoriesProcessed": 1,
+  "commitsFetched": 25,
+  "commitsInserted": 18,
+  "commitsSkipped": 7,
+  "status": "SUCCESS"
+}
+```
+
+The counts represent the results of the synchronization operation. Existing commits are skipped using the repository ID and commit SHA.
+
+## Get GitHub Developer Activity
+
+GET `/api/teams/{teamId}/github/activity`
+
+Query parameters:
+
+| Parameter | Required | Description |
+|---|---|---|
+| from | No | Start date in YYYY-MM-DD format |
+| to | No | End date in YYYY-MM-DD format |
+| memberId | No | Filter by team member |
+| repositoryId | No | Filter by connected repository |
+| page | No | Page number, default 0 |
+| size | No | Page size, default 20 |
+
+Date filters are interpreted using the team's configured timezone.
+
+Response example:
+
+```json
+{
+  "content": [
+    {
+      "commitSha": "abc123",
+      "repositoryId": 2,
+      "repositoryName": "Lakshmi3126/dev-standup-bot",
+      "authorGithubId": 218457634,
+      "authorUsername": "Lakshmi3126",
+      "authorName": "Lakshmi",
+      "memberId": 1,
+      "message": "Add GitHub repository integration",
+      "committedAt": "2026-12-06T09:30:00Z",
+      "commitUrl": "https://github.com/Lakshmi3126/dev-standup-bot/commit/abc123"
+    }
+  ],
+  "page": 0,
+  "size": 20,
+  "totalElements": 1,
+  "totalPages": 1
+}
+```
+
+`memberId` is null when the GitHub author cannot be matched to a team member.
+
+## GitHub API Rules
+
+- Only active repositories connected to the specified team are synchronized.
+- A repository must belong to the requested team.
+- Activity queries must be restricted to the requested team.
+- Use response DTOs; never expose JPA entities.
+- GitHub credentials and installation tokens must never appear in API responses or logs.
+- Synchronization must avoid duplicate commit records.
+
+## HTTP Status Codes
+
+- 200 OK — synchronization or activity query completed.
+- 400 BAD_REQUEST — invalid date range or query parameters.
+- 404 NOT_FOUND — team or requested resource not found.
+- 502 BAD_GATEWAY — GitHub API integration failure.

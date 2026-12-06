@@ -1,4 +1,3 @@
-
 package com.example.standupbot.service;
 
 import com.example.standupbot.dto.DailyDigestData;

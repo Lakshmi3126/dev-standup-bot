@@ -302,3 +302,56 @@ This will help daily standup queries and prevent duplicate digest_log rows.
 5. Do not change the schema without informing the team.
 6. Schema changes must be documented.
 7. Never store `slack_bot_token` or `webhook_url` in plaintext in version control — use encrypted columns or environment-variable references (see AI_RULES.md §12).
+
+# 14. GITHUB_COMMIT
+
+Stores commit activity fetched from connected GitHub repositories.
+
+### Fields
+
+| Field | Type | Description |
+|---|---|---|
+| id | BIGINT | Primary key |
+| repository_id | BIGINT | Foreign key to github_repository |
+| commit_sha | VARCHAR(40) | Unique Git commit SHA within the repository |
+| author_github_id | BIGINT | GitHub numeric user ID; nullable if GitHub cannot identify the author |
+| author_username | VARCHAR(255) | GitHub username; nullable |
+| author_name | VARCHAR(255) | Author name from commit metadata |
+| message | TEXT | Commit message |
+| committed_at | TIMESTAMP WITH TIME ZONE | Commit author timestamp, stored as an absolute timestamp |
+| commit_url | VARCHAR(512) | GitHub commit URL |
+| created_at | TIMESTAMP WITH TIME ZONE | Record creation time |
+
+### Constraints
+
+- `repository_id` references `github_repository(id)`.
+- Unique constraint: `(repository_id, commit_sha)`.
+- A commit must not be stored more than once for the same repository.
+- GitHub author information may be nullable because GitHub may not associate a commit with a registered GitHub account.
+- Commits are retained even when the author cannot be mapped to a team member.
+
+### Indexes
+
+- `(repository_id, committed_at)`
+- `(author_github_id, committed_at)`
+
+### Relationships
+
+GITHUB_REPOSITORY
+  |
+  | 1:N
+  v
+GITHUB_COMMIT
+
+A connected repository can have many commits.
+
+A commit may be associated with a team member through `author_github_id` matching `member.github_user_id`. This association is resolved when querying activity; commit records do not duplicate member information.
+
+### Synchronization Rules
+
+1. Fetch commits from each active connected repository.
+2. Use the commit SHA to identify existing records.
+3. Insert only new commits.
+4. Do not overwrite existing commit records during normal synchronization.
+5. Update the repository's `last_synced_at` after a successful synchronization.
+6. Store timestamps consistently and interpret date filters using the team's configured timezone.

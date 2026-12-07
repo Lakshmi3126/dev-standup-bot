@@ -1,1 +1,3 @@
-# dev-standup-bot
+## Webhook Integration Test
+
+Testing automatic GitHub push event synchronization.

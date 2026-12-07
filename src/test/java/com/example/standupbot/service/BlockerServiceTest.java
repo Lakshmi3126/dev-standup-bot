@@ -119,7 +119,8 @@ class BlockerServiceTest {
         Team team = new Team();
         team.setId(1L);
         team.setName("Development Team");
-        team.setWebhookUrl("https://example.com/webhook");
+        team.setSlackBotToken("xoxb-test-token");
+        team.setSlackChannelId("C_TEST");
 
         Member member = new Member();
         member.setId(10L);
@@ -151,9 +152,11 @@ class BlockerServiceTest {
                         any(BlockerAlertContent.class));
 
         verify(notificationService)
-                .sendChannelMessage(
-                        "https://example.com/webhook",
-                        "Blocker alert message");
+        .sendChannelMessage(
+                "xoxb-test-token",
+                "C_TEST",
+                "Blocker alert message"
+        );
     }
 
     @Test
@@ -256,7 +259,9 @@ class BlockerServiceTest {
         verify(notificationService, never())
                 .sendChannelMessage(
                         anyString(),
-                        eq("Unresolved blocker alert"));
+                        anyString(),
+                        anyString()
+                );
     }
 
     @Test
@@ -290,8 +295,8 @@ class BlockerServiceTest {
         Team team = new Team();
         team.setId(1L);
         team.setName("Development Team");
-        team.setWebhookUrl("https://example.com/webhook");
-
+        team.setSlackBotToken("xoxb-test-token");
+        team.setSlackChannelId("C_TEST");
         Member member = new Member();
         member.setId(10L);
         member.setName("Lakshmi");
@@ -322,9 +327,11 @@ class BlockerServiceTest {
                         any(BlockerAlertContent.class));
 
         verify(notificationService)
-                .sendChannelMessage(
-                        "https://example.com/webhook",
-                        "Unresolved blocker alert");
+        .sendChannelMessage(
+                "xoxb-test-token",
+                "C_TEST",
+                "Unresolved blocker alert"
+        );
 
         assertEquals(3, existingBlocker.getConsecutiveDays());
         assertEquals(
@@ -630,7 +637,8 @@ void shouldSendNewAlertWhenBlockerChanges() {
 
     Team team = new Team();
     team.setName("Development Team");
-    team.setWebhookUrl("https://example.com/webhook");
+    team.setSlackBotToken("xoxb-test-token");
+team.setSlackChannelId("C_TEST");
 
     Member member = new Member();
     member.setId(10L);
@@ -660,9 +668,12 @@ void shouldSendNewAlertWhenBlockerChanges() {
 
     verify(blockerRepository).save(existingBlocker);
 
-    verify(notificationService).sendChannelMessage(
-            "https://example.com/webhook",
-            "New blocker alert");
+    verify(notificationService)
+        .sendChannelMessage(
+                "xoxb-test-token",
+                "C_TEST",
+                "New blocker alert"
+        );
 }
 @Test
 void shouldResolveAllActiveAndUnresolvedBlockersWhenNoBlockerIsReported() {

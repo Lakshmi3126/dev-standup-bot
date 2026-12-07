@@ -159,9 +159,10 @@ public List<Member> findMissingMembers(Team team, LocalDate today) {
                     slackMessageFormatter.formatDailyDigest(digest);
 
             notificationService.sendChannelMessage(
-                    team.getWebhookUrl(),
-                    message
-            );
+        team.getSlackBotToken(),
+        team.getSlackChannelId(),
+        message
+);
 
             digestLogService.markSent(log, null);
 

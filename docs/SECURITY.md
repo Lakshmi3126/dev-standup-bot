@@ -8,6 +8,8 @@ This file consolidates all security-relevant decisions scattered across the othe
 
 **No authentication or authorization is implemented in v1.**
 
+The blocker lifecycle endpoints also accept `actorMemberId` in request bodies. The service checks that the supplied ID exists in the relevant team and, for developer actions, matches the assigned member. These are consistency checks only: a caller can submit another member's ID, so they do not authenticate the caller or securely enforce a Team Lead/Developer role. The deadline operation currently permits a same-team member other than the assigned developer; it cannot prove that this member is a Team Lead until authenticated roles exist.
+
 Any client with network access to the API can:
 
 - Call any endpoint
@@ -22,6 +24,10 @@ This is a deliberate, explicit non-goal for v1 (see PROJECT_SPEC.md §5), not an
 - [ ] Add per-team authorization (a caller should only access their own team's data)
 - [ ] Rate-limit the standup submission endpoint
 - [ ] Revisit this file and update this section before removing the warning
+
+### Smallest appropriate follow-up for blocker role enforcement (not implemented)
+
+Use Spring Security's OAuth 2.0 Resource Server support to validate JWTs issued by the application's identity provider (using its issuer/JWK configuration). Derive the caller identity and team/role claims from the validated security context, map the authenticated subject to a member, and enforce `TEAM_LEAD` for assignment/deadline operations and `DEVELOPER` plus assigned-member ownership for status/comment/resolution operations. Continue checking team membership in the database. Do not use request `actorMemberId` as the authenticated identity, and do not add custom token parsing or token issuance in this service.
 
 All four contributors must explicitly acknowledge this limitation before deploying to AWS EC2 (see DEPLOYMENT.md).
 

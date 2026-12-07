@@ -1,5 +1,7 @@
 package com.example.standupbot.dto;
 
+import java.util.List;
+
 public class MemberResponse {
 
     private Long id;
@@ -7,8 +9,7 @@ public class MemberResponse {
     private String name;
     private String email;
     private String slackUserId;
-
-    // Getters and Setters
+    private List<String> skills;
 
     public Long getId() {
         return id;
@@ -48,5 +49,13 @@ public class MemberResponse {
 
     public void setSlackUserId(String slackUserId) {
         this.slackUserId = slackUserId;
+    }
+
+    public List<String> getSkills() {
+        return skills;
+    }
+
+    public void setSkills(List<String> skills) {
+        this.skills = skills;
     }
 }

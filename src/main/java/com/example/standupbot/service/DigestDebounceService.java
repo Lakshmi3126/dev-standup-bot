@@ -163,9 +163,11 @@ private Object getUpdateLock(String key) {
 
             try {
                 notificationService.sendChannelMessage(
-                        team.getWebhookUrl(),
-                        message
-                );
+        team.getSlackBotToken(),
+        team.getSlackChannelId(),
+        message
+);
+
 
             } catch (Exception exception) {
 
@@ -241,9 +243,10 @@ private Object getUpdateLock(String key) {
 
         try {
             notificationService.sendChannelMessage(
-                    team.getWebhookUrl(),
-                    message
-            );
+        team.getSlackBotToken(),
+        team.getSlackChannelId(),
+        message
+);
 
             digestLogService.markSent(logEntry, null);
 

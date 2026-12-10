@@ -400,3 +400,83 @@ Response example:
 - 400 BAD_REQUEST — invalid date range or query parameters.
 - 404 NOT_FOUND — team or requested resource not found.
 - 502 BAD_GATEWAY — GitHub API integration failure.
+
+
+# GitHub Pull Request APIs
+
+## Get Team Pull Requests
+
+GET /api/teams/{teamId}/github/pull-requests
+
+Optional query parameters:
+- repositoryId
+- memberId
+- from
+- to
+
+## Get Team Code Reviews
+
+GET /api/teams/{teamId}/github/reviews
+
+Optional query parameters:
+- repositoryId
+- memberId
+- from
+- to
+
+## Get Member Pull Requests
+
+GET /api/teams/{teamId}/github/members/{memberId}/pull-requests
+
+## Get Member Code Reviews
+
+GET /api/teams/{teamId}/github/members/{memberId}/reviews
+
+
+### Synchronize GitHub Pull Requests and Reviews
+
+**Endpoint:** `POST /api/teams/{teamId}/github/pull-requests/sync`
+
+**Purpose:**
+Synchronizes pull requests and their reviews from all active GitHub repositories connected to the specified team.
+
+**Path Parameters:**
+
+| Parameter | Type | Description |
+|---|---|---|
+| teamId | Long | ID of the team |
+
+**Success Response:** `200 OK`
+
+```json
+{
+  "repositoriesSynced": 1,
+  "pullRequestsFetched": 10,
+  "pullRequestsSaved": 3,
+  "pullRequestsUpdated": 7,
+  "pullRequestsSkipped": 0,
+  "reviewsFetched": 15,
+  "reviewsSaved": 8,
+  "reviewsUpdated": 7,
+  "reviewsSkipped": 0
+}
+```
+
+**Response Fields:**
+
+| Field | Description |
+|---|---|
+| repositoriesSynced | Number of repositories synchronized |
+| pullRequestsFetched | Total PRs fetched from GitHub |
+| pullRequestsSaved | New PRs saved |
+| pullRequestsUpdated | Existing PRs updated |
+| pullRequestsSkipped | Invalid or unprocessable PRs |
+| reviewsFetched | Total reviews fetched |
+| reviewsSaved | New reviews saved |
+| reviewsUpdated | Existing reviews updated |
+| reviewsSkipped | Invalid or unprocessable reviews |
+
+**Validation:**
+- Invalid team ID (null or less than or equal to zero): `400 Bad Request`.
+- Only active repositories connected to the team are synchronized.
+- Existing PRs and reviews are updated instead of duplicated.

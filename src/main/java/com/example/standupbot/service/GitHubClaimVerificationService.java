@@ -3,11 +3,15 @@ package com.example.standupbot.service;
 
 import com.example.standupbot.dto.GitHubClaimVerificationResponse;
 import com.example.standupbot.entity.GitHubCommit;
+import com.example.standupbot.entity.GitHubPullRequest;
+import com.example.standupbot.entity.GitHubReview;
 import com.example.standupbot.entity.Member;
 import com.example.standupbot.entity.Standup;
 import com.example.standupbot.entity.Team;
 import com.example.standupbot.exception.ResourceNotFoundException;
 import com.example.standupbot.repository.GitHubCommitRepository;
+import com.example.standupbot.repository.GitHubPullRequestRepository;
+import com.example.standupbot.repository.GitHubReviewRepository;
 import com.example.standupbot.repository.MemberRepository;
 import com.example.standupbot.repository.StandupRepository;
 import com.example.standupbot.repository.TeamRepository;
@@ -30,13 +34,17 @@ public class GitHubClaimVerificationService {
     private final TeamRepository teamRepository;
     private final MemberRepository memberRepository;
     private final GitHubCommitRepository commitRepository;
+    private final GitHubPullRequestRepository pullRequestRepository;
+    private final GitHubReviewRepository reviewRepository;
 
     private static final Set<String> STOP_WORDS = Set.of(
             "the", "a", "an", "and", "or", "to", "of", "in",
             "on", "for", "with", "from", "by", "is", "was",
             "were", "been", "being", "i", "we", "my", "our",
             "this", "that", "it", "worked", "work", "working",
-            "completed", "implemented", "fixed", "done"
+            "completed", "implemented", "fixed", "done",
+            "review", "reviewed", "reviewing", "approve",
+            "approved", "feedback", "comment"
     );
 
     private static final Pattern NON_ALPHANUMERIC =
@@ -46,12 +54,16 @@ public class GitHubClaimVerificationService {
             StandupRepository standupRepository,
             TeamRepository teamRepository,
             MemberRepository memberRepository,
-            GitHubCommitRepository commitRepository
+            GitHubCommitRepository commitRepository,
+            GitHubPullRequestRepository pullRequestRepository,
+            GitHubReviewRepository reviewRepository
     ) {
         this.standupRepository = standupRepository;
         this.teamRepository = teamRepository;
         this.memberRepository = memberRepository;
         this.commitRepository = commitRepository;
+        this.pullRequestRepository = pullRequestRepository;
+        this.reviewRepository = reviewRepository;
     }
 
     @Transactional(readOnly = true)
@@ -84,42 +96,36 @@ public class GitHubClaimVerificationService {
         String claim = standup.getYesterday();
 
         if (claim == null || claim.isBlank()) {
-            return response(
+            return emptyResponse(
                     standup,
                     "NEEDS_REVIEW",
-                    0,
-                    List.of(),
-                    "The yesterday claim is empty.",
-                    List.of()
+                    "The yesterday claim is empty."
             );
         }
 
         if (member.getGithubUserId() == null) {
-            return response(
+            return emptyResponse(
                     standup,
                     "NEEDS_REVIEW",
-                    0,
-                    List.of(),
-                    "This member does not have a mapped GitHub account.",
-                    List.of()
+                    "This member does not have a mapped GitHub account."
             );
         }
 
         Set<String> claimTerms = extractTerms(claim);
 
         if (claimTerms.size() < 2) {
-            return response(
+            return emptyResponse(
                     standup,
                     "NEEDS_REVIEW",
-                    0,
-                    List.of(),
-                    "The claim does not contain enough specific keywords to compare.",
-                    List.of()
+                    "The claim does not contain enough specific keywords to compare."
             );
         }
 
-        // The yesterday claim refers to the calendar day before submission.
-        LocalDate workDate = standup.getStandupDate().minusDays(1);
+        // Find the previous working weekday.
+        // Monday -> Friday, Sunday -> Friday.
+        LocalDate workDate = previousWorkingDay(
+                standup.getStandupDate()
+        );
 
         ZoneId teamZone = ZoneId.of(team.getTimezone());
 
@@ -134,27 +140,40 @@ public class GitHubClaimVerificationService {
                 .toInstant()
                 .atOffset(ZoneOffset.UTC);
 
+        Long githubUserId = member.getGithubUserId();
+
+        // 1. Fetch commits.
         List<GitHubCommit> commits =
                 commitRepository.findCommitsForVerification(
                         teamId,
-                        member.getGithubUserId(),
+                        githubUserId,
                         from,
                         to
                 );
 
-        if (commits.isEmpty()) {
-            return response(
-                    standup,
-                    "NO_MATCHING_EVIDENCE",
-                    0,
-                    List.of(),
-                    "No GitHub commits were found for this member on the claimed work date. This does not prove that the work was not completed.",
-                    List.of()
-            );
-        }
+        // 2. Fetch pull requests created by the member.
+        List<GitHubPullRequest> pullRequests =
+                pullRequestRepository.findPullRequestsForVerification(
+                        teamId,
+                        githubUserId,
+                        from,
+                        to
+                );
+
+        // 3. Fetch reviews submitted by the member.
+        List<GitHubReview> reviews =
+                reviewRepository.findReviewsForVerification(
+                        teamId,
+                        githubUserId,
+                        from,
+                        to
+                );
+
+        boolean reviewClaim = isReviewClaim(claim);
 
         Set<String> matchingTerms = new HashSet<>();
 
+        // Match claim keywords against commit messages.
         for (GitHubCommit commit : commits) {
             Set<String> commitTerms = extractTerms(commit.getMessage());
 
@@ -165,12 +184,84 @@ public class GitHubClaimVerificationService {
             }
         }
 
+        // Match claim keywords against PR titles.
+        for (GitHubPullRequest pr : pullRequests) {
+            Set<String> prTerms = extractTerms(pr.getTitle());
+
+            for (String term : claimTerms) {
+                if (prTerms.contains(term)) {
+                    matchingTerms.add(term);
+                }
+            }
+        }
+
+        // Keep only commits with matching keywords.
         List<GitHubCommit> matchingCommits = commits.stream()
-        .filter(commit -> {
-            Set<String> terms = extractTerms(commit.getMessage());
-            return terms.stream().anyMatch(claimTerms::contains);
-        })
-        .toList();
+                .filter(commit ->
+                        extractTerms(commit.getMessage())
+                                .stream()
+                                .anyMatch(claimTerms::contains)
+                )
+                .toList();
+
+        // Keep only PRs with matching keywords.
+        List<GitHubPullRequest> matchingPullRequests =
+                pullRequests.stream()
+                        .filter(pr ->
+                                extractTerms(pr.getTitle())
+                                        .stream()
+                                        .anyMatch(claimTerms::contains)
+                        )
+                        .toList();
+
+        // Reviews are relevant only when the claim describes review activity.
+        List<GitHubReview> matchingReviews = reviewClaim
+                ? reviews
+                : List.of();
+
+        // Convert commit entities into response evidence.
+        List<GitHubClaimVerificationResponse.CommitEvidence>
+                commitEvidence = matchingCommits.stream()
+                .map(commit ->
+                        new GitHubClaimVerificationResponse.CommitEvidence(
+                                commit.getCommitSha(),
+                                commit.getMessage(),
+                                commit.getCommitUrl(),
+                                commit.getCommittedAt()
+                        ))
+                .toList();
+
+        // Convert PR entities into response evidence.
+        List<GitHubClaimVerificationResponse.PullRequestEvidence>
+                pullRequestEvidence = matchingPullRequests.stream()
+                .map(pr ->
+                        new GitHubClaimVerificationResponse.PullRequestEvidence(
+                                pr.getPrNumber(),
+                                pr.getTitle(),
+                                pr.getState(),
+                                pr.isMerged(),
+                                pr.getPrUrl(),
+                                pr.getGithubCreatedAt()
+                        ))
+                .toList();
+
+        // Convert review entities into response evidence.
+        List<GitHubClaimVerificationResponse.ReviewEvidence>
+                reviewEvidence = matchingReviews.stream()
+                .map(review ->
+                        new GitHubClaimVerificationResponse.ReviewEvidence(
+                                review.getReviewerUsername(),
+                                review.getState(),
+                                review.getSubmittedAt(),
+                                review.getReviewUrl(),
+                                review.getPullRequest().getPrNumber()
+                        ))
+                .toList();
+
+        int evidenceCount =
+                commitEvidence.size()
+                + pullRequestEvidence.size()
+                + reviewEvidence.size();
 
         double matchRatio =
                 (double) matchingTerms.size() / claimTerms.size();
@@ -178,39 +269,81 @@ public class GitHubClaimVerificationService {
         String status;
         String explanation;
 
-        if (matchingTerms.size() >= 2 && matchRatio >= 0.60) {
+        if (reviewClaim && !reviewEvidence.isEmpty()) {
+
             status = "SUPPORTED";
-            explanation = "Multiple claim keywords match the member's GitHub commit messages.";
+
+            explanation =
+                    "GitHub records show that this member submitted "
+                    + reviewEvidence.size()
+                    + " review(s) during the claimed work period. "
+                    + "This supports review activity, but does not prove "
+                    + "the content or quality of the review.";
+
+        } else if (matchingTerms.size() >= 2 && matchRatio >= 0.60) {
+
+            status = "SUPPORTED";
+
+            explanation =
+                    "Multiple claim keywords match the member's "
+                    + "GitHub commit messages or pull request titles.";
+
         } else if (!matchingTerms.isEmpty()) {
+
             status = "PARTIALLY_SUPPORTED";
-            explanation = "Some claim keywords match GitHub commit messages, but the evidence is incomplete.";
+
+            explanation =
+                    "Some claim keywords match GitHub commit messages "
+                    + "or pull request titles, but the evidence is incomplete.";
+
         } else {
+
             status = "NO_MATCHING_EVIDENCE";
-            explanation = "GitHub commits were found, but their messages did not match the claim keywords.";
+
+            explanation =
+                    "No matching GitHub evidence was found for the claim. "
+                    + "This does not prove that the work was not completed.";
         }
 
-        List<GitHubClaimVerificationResponse.CommitEvidence> evidence =
-                matchingCommits.stream()
-                        .map(commit ->
-                                new GitHubClaimVerificationResponse.CommitEvidence(
-                                        commit.getCommitSha(),
-                                        commit.getMessage(),
-                                        commit.getCommitUrl(),
-                                        commit.getCommittedAt()
-                                ))
-                        .toList();
-
-        return response(
-                standup,
+        return new GitHubClaimVerificationResponse(
+                standup.getId(),
+                standup.getTeamId(),
+                standup.getMemberId(),
+                standup.getStandupDate(),
+                claim,
                 status,
-                evidence.size(),
+                evidenceCount,
                 matchingTerms.stream().sorted().toList(),
                 explanation,
-                evidence
+                commitEvidence,
+                pullRequestEvidence,
+                reviewEvidence
+        );
+    }
+
+    private LocalDate previousWorkingDay(LocalDate standupDate) {
+
+        LocalDate workDate = standupDate.minusDays(1);
+
+        while (workDate.getDayOfWeek().getValue() >= 6) {
+            workDate = workDate.minusDays(1);
+        }
+
+        return workDate;
+    }
+
+    private boolean isReviewClaim(String claim) {
+
+        String normalized = claim.toLowerCase(Locale.ROOT);
+
+        return normalized.matches(
+                ".*\\b(review|reviewed|reviewing|approve|approved|"
+                + "feedback|comments|commented)\\b.*"
         );
     }
 
     private Set<String> extractTerms(String text) {
+
         if (text == null || text.isBlank()) {
             return Set.of();
         }
@@ -226,13 +359,10 @@ public class GitHubClaimVerificationService {
                 .collect(Collectors.toSet());
     }
 
-    private GitHubClaimVerificationResponse response(
+    private GitHubClaimVerificationResponse emptyResponse(
             Standup standup,
             String status,
-            int evidenceCount,
-            List<String> matchingTerms,
-            String explanation,
-            List<GitHubClaimVerificationResponse.CommitEvidence> evidence
+            String explanation
     ) {
         return new GitHubClaimVerificationResponse(
                 standup.getId(),
@@ -241,10 +371,12 @@ public class GitHubClaimVerificationService {
                 standup.getStandupDate(),
                 standup.getYesterday(),
                 status,
-                evidenceCount,
-                matchingTerms,
+                0,
+                List.of(),
                 explanation,
-                evidence
+                List.of(),
+                List.of(),
+                List.of()
         );
     }
 }

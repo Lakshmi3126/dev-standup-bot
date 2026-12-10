@@ -41,7 +41,108 @@ public class GitHubClient {
                 .body(GitHubRepositoryDetails.class);
     }
 
-    public List<GitHubCommit> fetchCommits(
+    // Fetch the latest 100 commits.
+    
+// Fetch commits from the repository's default branch.
+public List<GitHubCommit> fetchCommits(
+        String owner,
+        String repo,
+        String installationToken
+) {
+    validateRepositoryArguments(owner, repo, installationToken);
+
+    List<GitHubCommit> commits = restClient.get()
+            .uri(
+                    "/repos/{owner}/{repo}/commits?per_page=100",
+                    owner,
+                    repo
+            )
+            .header("Authorization", "Bearer " + installationToken)
+            .retrieve()
+            .body(new ParameterizedTypeReference<List<GitHubCommit>>() {});
+
+    return commits == null ? List.of() : commits;
+}
+
+// Fetch commits from a specific branch.
+public List<GitHubCommit> fetchCommits(
+        String owner,
+        String repo,
+        String branch,
+        String installationToken
+) {
+    validateRepositoryArguments(owner, repo, installationToken);
+
+    if (branch == null || branch.isBlank()) {
+        throw new IllegalArgumentException("Branch is required");
+    }
+
+    List<GitHubCommit> commits = restClient.get()
+            .uri(
+                    "/repos/{owner}/{repo}/commits?sha={branch}&per_page=100",
+                    owner,
+                    repo,
+                    branch
+            )
+            .header("Authorization", "Bearer " + installationToken)
+            .retrieve()
+            .body(new ParameterizedTypeReference<List<GitHubCommit>>() {});
+
+    return commits == null ? List.of() : commits;
+}
+
+
+    // NEW: Fetch pull requests (open and closed).
+    public List<GitHubPullRequest> fetchPullRequests(
+            String owner,
+            String repo,
+            String installationToken
+    ) {
+        validateRepositoryArguments(owner, repo, installationToken);
+
+        List<GitHubPullRequest> pullRequests = restClient.get()
+                .uri(
+                        "/repos/{owner}/{repo}/pulls?state=all&per_page=100",
+                        owner,
+                        repo
+                )
+                .header("Authorization", "Bearer " + installationToken)
+                .retrieve()
+                .body(new ParameterizedTypeReference<List<GitHubPullRequest>>() {});
+
+        return pullRequests == null ? List.of() : pullRequests;
+    }
+
+    // NEW: Fetch reviews for a particular pull request.
+    public List<GitHubReview> fetchReviews(
+            String owner,
+            String repo,
+            Integer pullNumber,
+            String installationToken
+    ) {
+        validateRepositoryArguments(owner, repo, installationToken);
+
+        if (pullNumber == null || pullNumber <= 0) {
+            throw new IllegalArgumentException(
+                    "Pull request number must be positive"
+            );
+        }
+
+        List<GitHubReview> reviews = restClient.get()
+                .uri(
+                        "/repos/{owner}/{repo}/pulls/{pullNumber}/reviews?per_page=100",
+                        owner,
+                        repo,
+                        pullNumber
+                )
+                .header("Authorization", "Bearer " + installationToken)
+                .retrieve()
+                .body(new ParameterizedTypeReference<List<GitHubReview>>() {});
+
+        return reviews == null ? List.of() : reviews;
+    }
+
+    private void validateRepositoryArguments(
             String owner,
             String repo,
             String installationToken
@@ -54,60 +155,66 @@ public class GitHubClient {
                     "Owner, repository and token are required"
             );
         }
-
-        List<GitHubCommit> commits = restClient.get()
-                .uri(
-                        "/repos/{owner}/{repo}/commits?per_page=100",
-                        owner,
-                        repo
-                )
-                .header("Authorization", "Bearer " + installationToken)
-                .retrieve()
-                .body(new ParameterizedTypeReference<List<GitHubCommit>>() {});
-
-        return commits == null ? List.of() : commits;
     }
 
-    // GitHub repository response.
     public record GitHubRepositoryDetails(
             Long id,
             String name,
-
             @JsonProperty("full_name")
             String fullName,
-
             GitHubRepositoryOwner owner
     ) {}
 
-    public record GitHubRepositoryOwner(
-            String login
-    ) {}
+    public record GitHubRepositoryOwner(String login) {}
 
-    // Represents one GitHub commit.
     public record GitHubCommit(
             String sha,
+            @JsonProperty("html_url")
+            String htmlUrl,
+            CommitDetails commit,
+            GitHubUser author
+    ) {}
+
+    public record CommitDetails(String message, CommitAuthor author) {}
+
+    public record CommitAuthor(String name, String email, String date) {}
+
+    public record GitHubUser(Long id, String login) {}
+
+    // NEW: GitHub pull request response.
+    public record GitHubPullRequest(
+            Long id,
+            Integer number,
+            String title,
+            String state,
+            Boolean merged,
+
+            @JsonProperty("created_at")
+            String createdAt,
+
+            @JsonProperty("updated_at")
+            String updatedAt,
+
+            @JsonProperty("merged_at")
+            String mergedAt,
 
             @JsonProperty("html_url")
             String htmlUrl,
 
-            CommitDetails commit,
-
-            GitHubUser author
+            GitHubUser user
     ) {}
 
-    public record CommitDetails(
-            String message,
-            CommitAuthor author
-    ) {}
+    // NEW: GitHub pull request review response.
+    public record GitHubReview(
+            Long id,
+            String state,
 
-    public record CommitAuthor(
-            String name,
-            String email,
-            String date
-    ) {}
+            @JsonProperty("submitted_at")
+            String submittedAt,
 
-    public record GitHubUser(
-        Long id,
-        String login
+            @JsonProperty("html_url")
+            String htmlUrl,
+
+            GitHubUser user
     ) {}
 }

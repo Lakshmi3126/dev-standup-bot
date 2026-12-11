@@ -277,7 +277,73 @@ GET /api/teams/{teamId}/members/{memberId}/blockers
 
 ---
 
-# 8. ERROR RESPONSE
+
+# 8. GITHUB ACTIVITY APIs
+
+All activity endpoints are scoped to a team.
+
+## Get Pull Request Activity
+
+GET /api/teams/{teamId}/github/pull-requests
+
+Query parameters:
+- from (required): ISO 8601 date-time
+- to (required): ISO 8601 date-time
+- memberId (optional): Filter by team member
+- repositoryId (optional): Filter by connected repository
+- page (optional, default: 0)
+- size (optional, default: 20)
+
+Returns a paginated list of pull requests.
+
+Response fields:
+- id
+- repositoryId
+- repositoryName
+- prNumber
+- title
+- authorGithubId
+- authorUsername
+- memberId
+- state
+- merged
+- githubCreatedAt
+- githubUpdatedAt
+- mergedAt
+- prUrl
+
+## Get Pull Request Review Activity
+
+GET /api/teams/{teamId}/github/reviews
+
+Query parameters:
+- from (required): ISO 8601 date-time
+- to (required): ISO 8601 date-time
+- memberId (optional): Filter by team member/reviewer
+- repositoryId (optional): Filter by connected repository
+- page (optional, default: 0)
+- size (optional, default: 20)
+
+Returns a paginated list of reviews.
+
+Response fields:
+- id
+- repositoryId
+- repositoryName
+- prNumber
+- prTitle
+- reviewerGithubId
+- reviewerUsername
+- memberId
+- state
+- submittedAt
+- reviewUrl
+
+Both endpoints return Spring Data paginated responses.
+
+---
+
+# 9. ERROR RESPONSE
 
 Use a consistent structure.
 
@@ -293,7 +359,7 @@ Example:
 
 ---
 
-# 9. HTTP STATUS CODES
+# 10. HTTP STATUS CODES
 
 200 OK
 201 CREATED
@@ -305,7 +371,7 @@ Example:
 
 ---
 
-# 10. API RULES
+# 11. API RULES
 
 1. Do not change endpoint names without team discussion.
 2. Do not change request/response structures without updating this file.
@@ -316,7 +382,7 @@ Example:
 7. Never return `slackBotToken` or `webhookUrl` in any response body — write-only fields.
 8. No auth is enforced in v1 (see §1 Security Note); do not assume caller identity in business logic.
 
-# 11. GITHUB INTEGRATION APIs
+# 12. GITHUB INTEGRATION APIs
 
 ## Trigger GitHub Synchronization
 

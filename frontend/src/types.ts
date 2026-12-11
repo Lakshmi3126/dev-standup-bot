@@ -11,3 +11,71 @@ export type Blocker = {
 }
 export type TeamPayload = { name: string; timezone: string; deadline: string }
 export type MemberPayload = { name: string; email: string; slackUserId?: string }
+export type GitHubRepository = {
+  id: number
+  teamId: number
+  githubRepoId: number
+  owner: string
+  name: string
+  fullName: string
+  active: boolean
+  lastSyncedAt: string | null
+  createdAt: string
+}
+
+export type GitHubActivity = {
+  id: number
+  repositoryId: number
+  repositoryName: string
+  commitSha: string
+  authorGithubId: number | null
+  authorUsername: string | null
+  authorName: string | null
+  memberId: number | null
+  message: string
+  committedAt: string
+  commitUrl: string
+}
+
+export type GitHubActivityPage = {
+  content: GitHubActivity[]
+  totalElements: number
+  totalPages: number
+  number: number
+  size: number
+}
+
+export type GitHubRepositoryConnectPayload = {
+  installationId: number
+  githubRepoId: number
+}
+export type GitHubPullRequest = {
+  id: number
+  repositoryId: number
+  repositoryName: string
+  prNumber: number
+  title: string
+  authorGithubId: number | null
+  authorUsername: string | null
+  memberId: number | null
+  state: string
+  merged: boolean
+  githubCreatedAt: string
+  githubUpdatedAt: string
+  mergedAt: string | null
+  prUrl: string
+}
+
+export type GitHubReview = {
+  id: number
+  repositoryId: number
+  repositoryName: string
+  prNumber: number
+  prTitle: string
+  reviewerGithubId: number | null
+  reviewerUsername: string | null
+  memberId: number | null
+  state: string
+  submittedAt: string
+  reviewUrl: string
+}

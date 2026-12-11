@@ -7,8 +7,19 @@ import {
   Plus, Search, Settings2, ShieldAlert, Sparkles, Users, X,
 } from 'lucide-react'
 import { api, apiMessage } from './api'
-import type { Blocker, Member, MemberPayload, Standup, Team, TeamPayload } from './types'
-import { demoBlockers, demoGithubActivity, demoLeave, demoMembers, demoReport, demoRepositories, demoTasks } from './mock/proposedDemoData'
+import type {
+  Blocker,
+  Member,
+  MemberPayload,
+  Standup,
+  Team,
+  TeamPayload,
+  GitHubRepository,
+  GitHubActivityPage,
+  GitHubPullRequest,
+  GitHubReview,
+} from './types'
+import { demoBlockers, demoLeave, demoMembers, demoReport, demoTasks } from './mock/proposedDemoData'
 import {
   Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts'
@@ -182,9 +193,387 @@ function TaskFeature({ audience }: { audience: 'lead' | 'developer' }) {
 }
 function DemoTaskCard({ task }: { task: typeof demoTasks[number] }) { return <article className="demo-task-card"><div className="demo-task-card-top"><span>{task.id}</span><span className={`priority-tag priority-${task.priority.toLowerCase()}`}>{task.priority}</span></div><b>{task.title}</b><p>{task.description}</p><div className="demo-task-meta"><span>{task.assignee}</span><span>Due {shortDate(task.dueAt)}</span></div></article> }
 
+
 function IntegrationsPage() {
-  return <><PageHeading eyebrow="TEAM CONNECTIONS" title="Integrations" subtitle="Connect repository activity to your team's standups and work." /><div className="gap-banner"><span><GitBranch size={18} /></span><div><b>Sample repositories and activity are for layout review only.</b><p>They are fictional examples, not connected GitHub records. The backend exposes no GitHub routes yet.</p></div><DemoBadge /></div><div className="integration-grid"><Panel className="integration-card"><div className="integration-top"><span className="integration-icon github-icon"><GitBranch size={21} /></span><ApiPending>GitHub API pending</ApiPending></div><h2>GitHub</h2><p>Link team repositories and show relevant engineering activity alongside standups and tasks.</p><div className="integration-capabilities"><span><Check size={14} /> Repository connections</span><span><Check size={14} /> Developer username mapping</span><span><Check size={14} /> Commit, PR, review & issue links</span></div><div className="demo-repo-list">{demoRepositories.map((repo) => <div className="demo-repo-row" key={repo.id}><span className="integration-icon github-icon"><GitBranch size={15} /></span><span><b>{repo.name}</b><small>{repo.linkedMembers} sample member mappings · {repo.branch}</small></span><DemoBadge /></div>)}</div><button className="button button-light" disabled title="GitHub integration API is not available"><GitBranch size={14} /> Connect GitHub · API pending</button></Panel><Panel className="integration-safety"><div className="panel-title"><div><h2>Sample development activity</h2><small>Example event stream · not fetched from GitHub</small></div><DemoBadge /></div><div className="demo-activity-list">{demoGithubActivity.map((event) => <div className="demo-github-event" key={event.id}><span className="github-event-icon"><GitPullRequest size={15} /></span><div><b>{event.kind}</b><p>{event.title}</p><small>{event.actor} · {event.repository} · {event.time}</small></div></div>)}</div><div className="context-note">GitHub activity provides context; it does not prove that a task is complete.</div></Panel></div><Panel className="integration-safety-notes"><PanelTitle title="Planned integration safeguards" hint="From the proposed feature requirements" /><div className="safety-list"><div><ShieldAlert size={16} /><span><b>Verify webhook signatures</b><small>Reject events that do not come from the connected GitHub app.</small></span></div><div><Check size={16} /><span><b>Use least-privilege access</b><small>Protect tokens and request only the repository access required.</small></span></div><div><GitPullRequest size={16} /><span><b>Process events idempotently</b><small>Keep repository source links with stored activity.</small></span></div></div></Panel><ProposedRoutes title="Backend gap" routes={['No GitHub repository, activity, webhook, or member-mapping endpoints were found in the supplied backend.']} /></>
+  const { team } = useApp()
+  const teamId = team?.id
+  
+  const repositories = useLoad<GitHubRepository[]>(
+    teamId ? `/api/teams/${teamId}/github/repositories` : null,
+    [teamId],
+  )
+  const { from, to } = useMemo(() => {
+    const end = new Date()
+    const start = new Date(end.getTime() - 7 * 24 * 60 * 60 * 1000)
+  
+    return {
+      from: start.toISOString(),
+      to: end.toISOString(),
+    }
+  }, [teamId])
+  const activity = useLoad<GitHubActivityPage>(
+    teamId
+      ? `/api/teams/${teamId}/github/activity?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&page=0&size=20`
+      : null,
+    [teamId],
+  )
+  const pullRequests = useLoad<{
+    content: GitHubPullRequest[]
+    totalElements: number
+    totalPages: number
+    number: number
+    size: number
+  }>(
+    teamId
+      ? `/api/teams/${teamId}/github/pull-requests?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&page=0&size=20`
+      : null,
+    [teamId],
+  )
+  
+  const reviews = useLoad<{
+    content: GitHubReview[]
+    totalElements: number
+    totalPages: number
+    number: number
+    size: number
+  }>(
+    teamId
+      ? `/api/teams/${teamId}/github/reviews?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&page=0&size=20`
+      : null,
+    [teamId],
+  )
+
+  async function disconnectRepository(repo: GitHubRepository) {
+    if (!teamId) return
+
+    if (!window.confirm(`Disconnect ${repo.fullName}?`)) return
+
+    try {
+      await api.delete(
+        `/api/teams/${teamId}/github/repositories/${repo.id}`,
+      )
+      repositories.reload()
+    } catch (error) {
+      window.alert(apiMessage(error))
+    }
+  }
+
+  return (
+    <>
+      <PageHeading
+        eyebrow="TEAM CONNECTIONS"
+        title="Integrations"
+        subtitle="Connect repository activity to your team's standups and work."
+      />
+
+      <div className="integration-grid">
+        <Panel className="integration-card">
+          <div className="integration-top">
+            <span className="integration-icon github-icon">
+              <GitBranch size={21} />
+            </span>
+            <span className="api-pending">
+              <span className="pending-dot" />
+              GitHub App
+            </span>
+          </div>
+
+          <h2>GitHub</h2>
+          <p>
+            Connected repositories and their development activity
+            for the selected team.
+          </p>
+
+          <div className="integration-capabilities">
+            <span><Check size={14} /> Repository connections</span>
+            <span><Check size={14} /> Developer username mapping</span>
+            <span><Check size={14} /> Commit, PR and review tracking</span>
+          </div>
+
+          <PanelTitle
+            title="Connected repositories"
+            hint={`${repositories.data?.length ?? 0} active repositories`}
+            action={
+              <button
+                className="text-link"
+                onClick={repositories.reload}
+                disabled={repositories.loading}
+              >
+                Refresh
+              </button>
+            }
+          />
+
+          {repositories.loading ? (
+            <Loading label="Loading connected repositories..." />
+          ) : repositories.error ? (
+            <ErrorCard
+              text={repositories.error}
+              retry={repositories.reload}
+            />
+          ) : repositories.data?.length ? (
+            <div className="demo-repo-list">
+              {repositories.data.map((repo) => (
+                <div className="demo-repo-row" key={repo.id}>
+                  <span className="integration-icon github-icon">
+                    <GitBranch size={15} />
+                  </span>
+
+                  <span>
+                    <b>{repo.fullName}</b>
+                    <small>
+                      GitHub repository ID: {repo.githubRepoId}
+                      {repo.lastSyncedAt
+                        ? ` · Synced ${new Date(repo.lastSyncedAt).toLocaleString()}`
+                        : ' · Not synced yet'}
+                    </small>
+                  </span>
+
+                  <button
+                    className="plain-action danger"
+                    title={`Disconnect ${repo.fullName}`}
+                    onClick={() => disconnectRepository(repo)}
+                  >
+                    <X size={15} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <EmptyState
+              icon={<GitBranch size={20} />}
+              title="No repositories connected"
+              text="Connect a GitHub repository to start viewing your team's development activity."
+            />
+          )}
+
+          <button
+            className="button button-light"
+            disabled={!teamId}
+            title="Repository connection form will be added in the next step."
+          >
+            <GitBranch size={14} />
+            Connect repository
+          </button>
+        </Panel>
+
+        <Panel className="integration-safety">
+  <PanelTitle
+    title="Development activity"
+    hint="Recent commits from connected repositories · last 7 days"
+    action={
+      <button
+        className="text-link"
+        onClick={activity.reload}
+        disabled={activity.loading}
+      >
+        Refresh
+      </button>
+    }
+  />
+
+  {activity.loading ? (
+    <Loading label="Loading GitHub activity..." />
+  ) : activity.error ? (
+    <ErrorCard text={activity.error} retry={activity.reload} />
+  ) : activity.data?.content.length ? (
+    <div className="demo-repo-list">
+      {activity.data.content.map((item) => (
+        <div className="demo-repo-row" key={item.id}>
+          <span className="integration-icon github-icon">
+            <GitBranch size={15} />
+          </span>
+
+          <span>
+            <b>{item.message}</b>
+            <small>
+              {item.authorUsername ?? 'Unknown developer'}
+              {' · '}
+              {item.repositoryName}
+              {' · '}
+              {new Date(item.committedAt).toLocaleString()}
+            </small>
+          </span>
+
+          {item.commitUrl && (
+            <a
+              className="text-link"
+              href={item.commitUrl}
+              target="_blank"
+              rel="noreferrer"
+            >
+              View
+            </a>
+          )}
+        </div>
+      ))}
+    </div>
+  ) : (
+    <EmptyState
+      icon={<GitPullRequest size={20} />}
+      title="No recent commits"
+      text="No GitHub commits were found in the selected seven-day period."
+    />
+  )}
+
+  <div className="context-note">
+    GitHub activity provides context; it does not prove that a task is complete.
+  </div>
+</Panel>
+      
+      <Panel className="integration-safety">
+  <PanelTitle
+    title="Pull Request Activity"
+    hint="Recent pull requests · last 7 days"
+    action={
+      <button
+        className="text-link"
+        onClick={pullRequests.reload}
+        disabled={pullRequests.loading}
+      >
+        Refresh
+      </button>
+    }
+  />
+
+  {pullRequests.loading ? (
+    <Loading label="Loading pull requests..." />
+  ) : pullRequests.error ? (
+    <ErrorCard text={pullRequests.error} retry={pullRequests.reload} />
+  ) : pullRequests.data?.content.length ? (
+    <div className="demo-repo-list">
+      {pullRequests.data.content.map((pr) => (
+        <div className="demo-repo-row" key={pr.id}>
+          <span className="integration-icon github-icon">
+            <GitPullRequest size={15} />
+          </span>
+
+          <span>
+            <b>#{pr.prNumber} · {pr.title}</b>
+            <small>
+              {pr.authorUsername ?? 'Unknown developer'}
+              {' · '}
+              {pr.repositoryName}
+              {' · '}
+              {new Date(pr.githubCreatedAt).toLocaleString()}
+              {' · '}
+              {pr.merged ? 'Merged' : statusLabel(pr.state)}
+            </small>
+          </span>
+
+          <a
+            className="text-link"
+            href={pr.prUrl}
+            target="_blank"
+            rel="noreferrer"
+          >
+            View
+          </a>
+        </div>
+      ))}
+    </div>
+  ) : (
+    <EmptyState
+      icon={<GitPullRequest size={20} />}
+      title="No recent pull requests"
+      text="No pull requests were found in the selected seven-day period."
+    />
+  )}
+</Panel>
+
+<Panel className="integration-safety">
+  <PanelTitle
+    title="Review Activity"
+    hint="Recent pull request reviews · last 7 days"
+    action={
+      <button
+        className="text-link"
+        onClick={reviews.reload}
+        disabled={reviews.loading}
+      >
+        Refresh
+      </button>
+    }
+  />
+
+  {reviews.loading ? (
+    <Loading label="Loading reviews..." />
+  ) : reviews.error ? (
+    <ErrorCard text={reviews.error} retry={reviews.reload} />
+  ) : reviews.data?.content.length ? (
+    <div className="demo-repo-list">
+      {reviews.data.content.map((review) => (
+        <div className="demo-repo-row" key={review.id}>
+          <span className="integration-icon github-icon">
+            <MessageSquareText size={15} />
+          </span>
+          <span>
+            <b>PR #{review.prNumber} · {review.prTitle}</b>
+            <small>
+              {review.reviewerUsername ?? 'Unknown reviewer'}
+              {' · '}
+              {review.repositoryName}
+              {' · '}
+              {new Date(review.submittedAt).toLocaleString()}
+              {' · '}
+              {statusLabel(review.state)}
+            </small>
+          </span>
+          {review.reviewUrl && (
+            <a
+              className="text-link"
+              href={review.reviewUrl}
+              target="_blank"
+              rel="noreferrer"
+            >
+              View
+            </a>
+          )}
+        </div>
+      ))}
+    </div>
+  ) : (
+    <EmptyState
+      icon={<MessageSquareText size={20} />}
+      title="No recent reviews"
+      text="No pull request reviews were found in the selected seven-day period."
+    />
+  )}
+</Panel>
+</div>
+      <Panel className="integration-safety-notes">
+        <PanelTitle
+          title="Integration safeguards"
+          hint="Security measures implemented in the backend"
+        />
+        <div className="safety-list">
+          <div>
+            <ShieldAlert size={16} />
+            <span>
+              <b>Verify webhook signatures</b>
+              <small>Reject events that do not come from the connected GitHub app.</small>
+            </span>
+          </div>
+          <div>
+            <Check size={16} />
+            <span>
+              <b>Use least-privilege access</b>
+              <small>Use GitHub App installation tokens for repository access.</small>
+            </span>
+          </div>
+          <div>
+            <GitPullRequest size={16} />
+            <span>
+              <b>Process events asynchronously</b>
+              <small>Webhook events are queued for background synchronization.</small>
+            </span>
+          </div>
+        </div>
+      </Panel>
+    </>
+  )
 }
+
 
 function TeamManagement() {
   const { teams, team, setTeam, refreshTeams, notify } = useApp(); const [tab, setTab] = useState<'teams' | 'members' | 'leave'>('teams'); const [loading, setLoading] = useState(false)

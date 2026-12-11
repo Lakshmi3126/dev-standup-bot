@@ -214,11 +214,25 @@ public class GitHubClaimVerificationService {
                         )
                         .toList();
 
-        // Reviews are relevant only when the claim describes review activity.
-        List<GitHubReview> matchingReviews = reviewClaim
-                ? reviews
-                : List.of();
+        // A review is evidence only if its associated PR title
+// matches at least one meaningful claim keyword.
+List<GitHubReview> matchingReviews = reviewClaim
+        ? reviews.stream()
+                .filter(review -> review.getPullRequest() != null)
+                .filter(review -> {
+                    Set<String> prTerms = extractTerms(
+                            review.getPullRequest().getTitle()
+                    );
 
+                    Set<String> matchedTerms = new HashSet<>(prTerms);
+                    matchedTerms.retainAll(claimTerms);
+
+                    matchingTerms.addAll(matchedTerms);
+
+                    return !matchedTerms.isEmpty();
+                })
+                .toList()
+        : List.of();
         // Convert commit entities into response evidence.
         List<GitHubClaimVerificationResponse.CommitEvidence>
                 commitEvidence = matchingCommits.stream()

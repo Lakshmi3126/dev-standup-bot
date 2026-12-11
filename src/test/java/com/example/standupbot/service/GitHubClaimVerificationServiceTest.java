@@ -571,5 +571,36 @@ void shouldVerifyDecember10GitHubCommitForDecember11Standup() {
             eq(expectedTo)
     );
 }
+@Test
+void shouldNotSupportReviewClaimWhenReviewIsForUnrelatedPR() {
 
+    standup.setYesterday("Reviewed database migration");
+
+    GitHubPullRequest unrelatedPR =
+            createPullRequest("Update frontend dashboard");
+
+    GitHubReview review = createReview(unrelatedPR);
+
+    when(commitRepository.findCommitsForVerification(
+            anyLong(), anyLong(),
+            any(OffsetDateTime.class), any(OffsetDateTime.class)
+    )).thenReturn(List.of());
+
+    when(pullRequestRepository.findPullRequestsForVerification(
+            anyLong(), anyLong(),
+            any(OffsetDateTime.class), any(OffsetDateTime.class)
+    )).thenReturn(List.of());
+
+    when(reviewRepository.findReviewsForVerification(
+            anyLong(), anyLong(),
+            any(OffsetDateTime.class), any(OffsetDateTime.class)
+    )).thenReturn(List.of(review));
+
+    GitHubClaimVerificationResponse response =
+            verificationService.verifyClaim(2L, 1L);
+
+    assertEquals("NO_MATCHING_EVIDENCE", response.status());
+    assertEquals(0, response.evidenceCount());
+    assertTrue(response.reviewEvidence().isEmpty());
+}
 }

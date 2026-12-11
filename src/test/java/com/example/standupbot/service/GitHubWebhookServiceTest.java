@@ -2,7 +2,6 @@
 package com.example.standupbot.service;
 
 import com.example.standupbot.entity.GitHubRepository;
-import com.example.standupbot.entity.Team;
 import com.example.standupbot.repository.GitHubRepositoryRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
@@ -25,9 +24,7 @@ import static org.mockito.Mockito.*;
 class GitHubWebhookServiceTest {
 
     private GitHubRepositoryRepository repositoryRepository;
-    private GitHubCommitSyncService commitSyncService;
-    private GitHubPullRequestSyncService pullRequestSyncService;
-
+    private GitHubWebhookAsyncService asyncService;
     private GitHubWebhookService webhookService;
 
     private final String secret = "test-webhook-secret";
@@ -35,57 +32,45 @@ class GitHubWebhookServiceTest {
     @BeforeEach
     void setUp() {
         repositoryRepository = mock(GitHubRepositoryRepository.class);
-        commitSyncService = mock(GitHubCommitSyncService.class);
-        pullRequestSyncService = mock(GitHubPullRequestSyncService.class);
+        asyncService = mock(GitHubWebhookAsyncService.class);
 
         webhookService = new GitHubWebhookService(
                 repositoryRepository,
-                commitSyncService,
-                pullRequestSyncService,
+                asyncService,
                 new ObjectMapper(),
                 secret
         );
     }
 
+    @Test
+    void validPushEventShouldTriggerAsyncSync() throws Exception {
+        byte[] payload = """
+                {
+                  "ref": "refs/heads/test/github-review-integration",
+                  "repository": {
+                    "id": 12345
+                  }
+                }
+                """.getBytes(StandardCharsets.UTF_8);
 
-@Test
-void validPushEventShouldTriggerCommitSync() throws Exception {
+        GitHubRepository repository = mock(GitHubRepository.class);
 
-    byte[] payload = """
-            {
-              "ref": "refs/heads/test/github-review-integration",
-              "repository": {
-                "id": 12345
-              }
-            }
-            """.getBytes(StandardCharsets.UTF_8);
+        when(repositoryRepository.findByGithubRepoIdAndActiveTrue(12345L))
+                .thenReturn(List.of(repository));
 
-    GitHubRepository repository = mock(GitHubRepository.class);
-    Team team = mock(Team.class);
+        String signature = generateSignature(payload);
 
-    when(repository.getTeam()).thenReturn(team);
-    when(team.getId()).thenReturn(1L);
+        webhookService.processWebhook("push", signature, payload);
 
-    when(repositoryRepository.findByGithubRepoIdAndActiveTrue(12345L))
-            .thenReturn(List.of(repository));
-
-    String signature = generateSignature(payload);
-
-    webhookService.processWebhook("push", signature, payload);
-
-    verify(commitSyncService).syncRepositoryBranch(
-            repository,
-            "test/github-review-integration"
-    );
-
-    verify(commitSyncService, never()).syncTeamRepositories(anyLong());
-    verifyNoInteractions(pullRequestSyncService);
-}
-
+        verify(asyncService).synchronize(
+                "push",
+                "test/github-review-integration",
+                List.of(repository)
+        );
+    }
 
     @Test
-    void validPullRequestEventShouldTriggerPullRequestSync() throws Exception {
-
+    void validPullRequestEventShouldTriggerAsyncSync() throws Exception {
         byte[] payload = """
                 {
                   "repository": {
@@ -95,10 +80,6 @@ void validPushEventShouldTriggerCommitSync() throws Exception {
                 """.getBytes(StandardCharsets.UTF_8);
 
         GitHubRepository repository = mock(GitHubRepository.class);
-        Team team = mock(Team.class);
-
-        when(repository.getTeam()).thenReturn(team);
-        when(team.getId()).thenReturn(1L);
 
         when(repositoryRepository.findByGithubRepoIdAndActiveTrue(12345L))
                 .thenReturn(List.of(repository));
@@ -107,13 +88,45 @@ void validPushEventShouldTriggerCommitSync() throws Exception {
 
         webhookService.processWebhook("pull_request", signature, payload);
 
-        verify(pullRequestSyncService).syncTeamRepositories(1L);
-        verifyNoInteractions(commitSyncService);
+        verify(asyncService).synchronize(
+                "pull_request",
+                null,
+                List.of(repository)
+        );
+    }
+
+    @Test
+    void validPullRequestReviewEventShouldTriggerAsyncSync() throws Exception {
+        byte[] payload = """
+                {
+                  "repository": {
+                    "id": 12345
+                  }
+                }
+                """.getBytes(StandardCharsets.UTF_8);
+
+        GitHubRepository repository = mock(GitHubRepository.class);
+
+        when(repositoryRepository.findByGithubRepoIdAndActiveTrue(12345L))
+                .thenReturn(List.of(repository));
+
+        String signature = generateSignature(payload);
+
+        webhookService.processWebhook(
+                "pull_request_review",
+                signature,
+                payload
+        );
+
+        verify(asyncService).synchronize(
+                "pull_request_review",
+                null,
+                List.of(repository)
+        );
     }
 
     @Test
     void invalidSignatureShouldBeRejected() {
-
         byte[] payload = """
                 {
                   "repository": {
@@ -134,13 +147,11 @@ void validPushEventShouldTriggerCommitSync() throws Exception {
         assertEquals(HttpStatus.UNAUTHORIZED, exception.getStatusCode());
 
         verifyNoInteractions(repositoryRepository);
-        verifyNoInteractions(commitSyncService);
-        verifyNoInteractions(pullRequestSyncService);
+        verifyNoInteractions(asyncService);
     }
 
     @Test
     void missingSignatureShouldBeRejected() {
-
         byte[] payload = "{}".getBytes(StandardCharsets.UTF_8);
 
         ResponseStatusException exception = assertThrows(
@@ -153,24 +164,46 @@ void validPushEventShouldTriggerCommitSync() throws Exception {
         );
 
         assertEquals(HttpStatus.UNAUTHORIZED, exception.getStatusCode());
+
+        verifyNoInteractions(repositoryRepository);
+        verifyNoInteractions(asyncService);
     }
 
     @Test
     void unsupportedEventShouldBeIgnored() throws Exception {
-
         byte[] payload = "{}".getBytes(StandardCharsets.UTF_8);
-
         String signature = generateSignature(payload);
 
         webhookService.processWebhook("issues", signature, payload);
 
         verifyNoInteractions(repositoryRepository);
-        verifyNoInteractions(commitSyncService);
-        verifyNoInteractions(pullRequestSyncService);
+        verifyNoInteractions(asyncService);
+    }
+
+    @Test
+    void tagPushEventShouldNotTriggerSync() throws Exception {
+        byte[] payload = """
+                {
+                  "ref": "refs/tags/v1.0.0",
+                  "repository": {
+                    "id": 12345
+                  }
+                }
+                """.getBytes(StandardCharsets.UTF_8);
+
+        GitHubRepository repository = mock(GitHubRepository.class);
+
+        when(repositoryRepository.findByGithubRepoIdAndActiveTrue(12345L))
+                .thenReturn(List.of(repository));
+
+        String signature = generateSignature(payload);
+
+        webhookService.processWebhook("push", signature, payload);
+
+        verifyNoInteractions(asyncService);
     }
 
     private String generateSignature(byte[] payload) throws Exception {
-
         Mac mac = Mac.getInstance("HmacSHA256");
 
         SecretKeySpec key = new SecretKeySpec(
@@ -178,7 +211,7 @@ void validPushEventShouldTriggerCommitSync() throws Exception {
                 "HmacSHA256"
         );
 
-        mac.init(key);          
+        mac.init(key);
 
         byte[] hash = mac.doFinal(payload);
 

@@ -27,6 +27,16 @@ public class Member {
     @Column(name = "slack_user_id")
     private String slackUserId;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "user_account_id")
+    private UserAccount userAccount;
+    public UserAccount getUserAccount() {
+        return userAccount;
+    }
+
+    public void setUserAccount(UserAccount userAccount) {
+        this.userAccount = userAccount;
+    }
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
 
@@ -96,6 +106,7 @@ public class Member {
     public Set<String> getSkills() {
         return skills;
     }
+
 
     public void setSkills(Set<String> skills) {
         this.skills = skills != null

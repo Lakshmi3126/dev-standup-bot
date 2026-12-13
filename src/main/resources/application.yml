@@ -34,7 +34,6 @@ gemini:
   connect-timeout: ${GEMINI_CONNECT_TIMEOUT:5s}
   read-timeout: ${GEMINI_READ_TIMEOUT:30s}
 
-github:
-  app:
-    id: ${GITHUB_APP_ID}
-    private-key-path: ${GITHUB_PRIVATE_KEY_PATH}
+
+jwt.secret: ${JWT_SECRET}
+jwt.expiration: 8640000

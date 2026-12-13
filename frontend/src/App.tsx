@@ -18,6 +18,7 @@ import type {
   GitHubActivityPage,
   GitHubPullRequest,
   GitHubReview,
+  GitHubClaimVerification,
 } from './types'
 import { demoBlockers, demoLeave, demoMembers, demoReport, demoTasks } from './mock/proposedDemoData'
 import {
@@ -76,7 +77,7 @@ export default function App() {
       <Route path="/my-blockers" element={<RoleGate allow="developer"><MyBlockers /></RoleGate>} />
       <Route path="*" element={<Overview />} />
     </Routes></main></div>
-    <div className="toast-stack" aria-live="polite">{toasts.map((toast) => <div className={`toast ${toast.kind}`} key={toast.id}><span className="toast-icon">{toast.kind === 'success' ? <Check size={16} /> : <AlertCircle size={16} />}</span>{toast.text}<button onClick={() => setToasts((items) => items.filter((item) => item.id !== toast.id))}><X size={15} /></button></div>)}</div>
+      <div className="toast-stack" aria-live="polite">{toasts.map((toast) => <div className={`toast ${toast.kind}`} key={toast.id}><span className="toast-icon">{toast.kind === 'success' ? <Check size={16} /> : <AlertCircle size={16} />}</span>{toast.text}<button onClick={() => setToasts((items) => items.filter((item) => item.id !== toast.id))}><X size={15} /></button></div>)}</div>
     </div>}
   </State.Provider>
 }
@@ -131,9 +132,10 @@ function EmptyState({ icon = <FileText size={20} />, title, text, action }: { ic
 function Loading({ label = 'Loading live data…' }: { label?: string }) { return <div className="loading-state" role="status"><div className="skeleton-block title-skeleton" /><div className="skeleton-block line-skeleton" /><div className="skeleton-block line-skeleton short-skeleton" /><span><LoaderCircle size={13} className="spin" />{label}</span></div> }
 function useLoad<T>(url: string | null, deps: unknown[] = []): { data: T | null; loading: boolean; error: string | null; reload: () => void } {
   const [data, setData] = useState<T | null>(null); const [loading, setLoading] = useState(Boolean(url)); const [error, setError] = useState<string | null>(null); const [tick, setTick] = useState(0)
-  useEffect(() => { let live = true; if (!url) { setLoading(false); setData(null); setError(null); return }
+  useEffect(() => {
+    let live = true; if (!url) { setLoading(false); setData(null); setError(null); return }
     setLoading(true); setError(null); api.get<T>(url).then(({ data: result }) => { if (live) setData(result) }).catch((reason) => { if (live) setError(apiMessage(reason)) }).finally(() => { if (live) setLoading(false) }); return () => { live = false }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [url, tick, ...deps])
   return { data, loading, error, reload: () => setTick((value) => value + 1) }
 }
@@ -158,9 +160,9 @@ function LeadOverview() {
   return <><PageHeading eyebrow="TEAM PULSE · TODAY" title={`Good morning${team ? `, ${team.name}` : ''}.`} subtitle="Here’s what the backend is reporting for your team today." right={<span className="date-chip"><Clock3 size={15} />{new Date().toLocaleDateString('en', { weekday: 'long', month: 'short', day: 'numeric' })}</span>} />
     {!team && !teams.length ? <Panel><EmptyState icon={<Users size={22} />} title="Connect your first team" text="Create a team to begin loading live standups and blockers." action={<Link to="/teams" className="button button-primary"><Plus size={16} /> Create team</Link>} /></Panel> : !team ? <Panel><EmptyState title="Choose a team" text="Select a team from the sidebar to view its live activity." /></Panel> : error ? <ErrorCard text={error} retry={() => { members.reload(); blockers.reload(); standups.reload() }} /> : null}
     {team && <><div className="metric-grid"><Metric label="Developers" value={members.data?.length ?? (members.loading ? '…' : 0)} detail="Current team members" icon={<Users size={18} />} /><Metric label="Total blockers" value={blockers.loading ? '…' : blockers.data?.length ?? 0} detail="Blocker records returned" icon={<MessageSquareText size={18} />} tone="blue" /><Metric label="Open blockers" value={blockers.loading ? '…' : open} detail="Active or unresolved" icon={<ShieldAlert size={18} />} tone="amber" /><Metric label="Resolved blockers" value={blockers.loading ? '…' : resolved} detail="Reported as resolved" icon={<Check size={18} />} tone="green" /><Metric label="Tasks in progress" value={null} detail="No task API available" icon={<Boxes size={18} />} tone="blue" /><Metric label="Overdue tasks" value={null} detail="No task deadline API" icon={<Clock3 size={18} />} tone="rose" /></div>
-    <div className="dashboard-grid"><Panel className="activity-panel"><PanelTitle title="Team activity" hint="Today’s standup submissions" action={<Link to="/standups" className="text-link">View all <ArrowRight size={14} /></Link>} />{standups.loading ? <Loading /> : standups.error ? <ErrorCard text={standups.error} retry={standups.reload} /> : latest.length ? <div className="activity-list">{latest.map((item) => { const person = members.data?.find((m) => m.id === item.memberId); return <div className="activity-row" key={item.id}><div className="activity-avatar">{person?.name?.slice(0, 1) ?? 'D'}</div><div className="activity-body"><b>{person?.name ?? `Member #${item.memberId}`} <span>submitted a standup</span></b><small>{item.today}</small></div><span className="activity-time">{new Date(item.submittedAt).toLocaleTimeString('en', { hour: 'numeric', minute: '2-digit' })}</span><StatusPill status={item.status} /></div> })}</div> : <EmptyState title="No standups yet today" text="Team updates will appear here as members submit them." />}</Panel><Panel className="chart-panel"><PanelTitle title="Blocker snapshot" hint="Current status from live blocker records" />{blockers.loading ? <Loading /> : blockers.error ? <ErrorCard text={blockers.error} retry={blockers.reload} /> : chart.length ? <div className="chart-wrap"><ResponsiveContainer width="100%" height={220}><AreaChart data={chart} margin={{ left: -25, right: 5, top: 12 }}><defs><linearGradient id="blocker-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#7868e8" stopOpacity={0.24} /><stop offset="95%" stopColor="#7868e8" stopOpacity={0} /></linearGradient></defs><CartesianGrid vertical={false} stroke="#edf0f5" /><XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: '#858ca0', fontSize: 11 }} /><YAxis allowDecimals={false} axisLine={false} tickLine={false} tick={{ fill: '#858ca0', fontSize: 11 }} /><Tooltip /><Area type="monotone" dataKey="blockers" stroke="#7868e8" strokeWidth={2.5} fill="url(#blocker-fill)" /></AreaChart></ResponsiveContainer></div> : <div className="chart-empty"><div className="chart-total">{blockers.data?.length ?? 0}<small>total blockers</small></div><p>No blocker records to chart yet.</p></div>}</Panel></div>
-    <div className="bottom-grid"><Panel><PanelTitle title="Blocker focus" hint="Items needing team attention" action={<Link to="/workspace" className="text-link">Open workspace <ArrowRight size={14} /></Link>} />{blockers.loading ? <Loading /> : <BlockerList items={(blockers.data ?? []).filter((item) => item.status !== 'RESOLVED').slice(0, 3)} members={members.data ?? []} compact />}</Panel><Panel><PanelTitle title="Team coverage" hint="People in this workspace" action={<Link to="/teams" className="text-link">Manage team <ArrowRight size={14} /></Link>} />{members.loading ? <Loading /> : members.data?.length ? <div className="coverage"><div className="coverage-avatars">{members.data.slice(0, 6).map((m, i) => <span className={`mini-avatar av-${i % 5}`} key={m.id}>{m.name.slice(0, 1)}</span>)}{members.data.length > 6 && <span className="mini-avatar more-avatar">+{members.data.length - 6}</span>}</div><div className="coverage-copy"><b>{members.data.length} team member{members.data.length === 1 ? '' : 's'}</b><small>Connected to {team?.name}</small></div></div> : <EmptyState title="No developers yet" text="Add team members to start collecting updates." />}</Panel></div>
-    <MissingInline id="backend-gaps" /></>}
+      <div className="dashboard-grid"><Panel className="activity-panel"><PanelTitle title="Team activity" hint="Today’s standup submissions" action={<Link to="/standups" className="text-link">View all <ArrowRight size={14} /></Link>} />{standups.loading ? <Loading /> : standups.error ? <ErrorCard text={standups.error} retry={standups.reload} /> : latest.length ? <div className="activity-list">{latest.map((item) => { const person = members.data?.find((m) => m.id === item.memberId); return <div className="activity-row" key={item.id}><div className="activity-avatar">{person?.name?.slice(0, 1) ?? 'D'}</div><div className="activity-body"><b>{person?.name ?? `Member #${item.memberId}`} <span>submitted a standup</span></b><small>{item.today}</small></div><span className="activity-time">{new Date(item.submittedAt).toLocaleTimeString('en', { hour: 'numeric', minute: '2-digit' })}</span><StatusPill status={item.status} /></div> })}</div> : <EmptyState title="No standups yet today" text="Team updates will appear here as members submit them." />}</Panel><Panel className="chart-panel"><PanelTitle title="Blocker snapshot" hint="Current status from live blocker records" />{blockers.loading ? <Loading /> : blockers.error ? <ErrorCard text={blockers.error} retry={blockers.reload} /> : chart.length ? <div className="chart-wrap"><ResponsiveContainer width="100%" height={220}><AreaChart data={chart} margin={{ left: -25, right: 5, top: 12 }}><defs><linearGradient id="blocker-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#7868e8" stopOpacity={0.24} /><stop offset="95%" stopColor="#7868e8" stopOpacity={0} /></linearGradient></defs><CartesianGrid vertical={false} stroke="#edf0f5" /><XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: '#858ca0', fontSize: 11 }} /><YAxis allowDecimals={false} axisLine={false} tickLine={false} tick={{ fill: '#858ca0', fontSize: 11 }} /><Tooltip /><Area type="monotone" dataKey="blockers" stroke="#7868e8" strokeWidth={2.5} fill="url(#blocker-fill)" /></AreaChart></ResponsiveContainer></div> : <div className="chart-empty"><div className="chart-total">{blockers.data?.length ?? 0}<small>total blockers</small></div><p>No blocker records to chart yet.</p></div>}</Panel></div>
+      <div className="bottom-grid"><Panel><PanelTitle title="Blocker focus" hint="Items needing team attention" action={<Link to="/workspace" className="text-link">Open workspace <ArrowRight size={14} /></Link>} />{blockers.loading ? <Loading /> : <BlockerList items={(blockers.data ?? []).filter((item) => item.status !== 'RESOLVED').slice(0, 3)} members={members.data ?? []} compact />}</Panel><Panel><PanelTitle title="Team coverage" hint="People in this workspace" action={<Link to="/teams" className="text-link">Manage team <ArrowRight size={14} /></Link>} />{members.loading ? <Loading /> : members.data?.length ? <div className="coverage"><div className="coverage-avatars">{members.data.slice(0, 6).map((m, i) => <span className={`mini-avatar av-${i % 5}`} key={m.id}>{m.name.slice(0, 1)}</span>)}{members.data.length > 6 && <span className="mini-avatar more-avatar">+{members.data.length - 6}</span>}</div><div className="coverage-copy"><b>{members.data.length} team member{members.data.length === 1 ? '' : 's'}</b><small>Connected to {team?.name}</small></div></div> : <EmptyState title="No developers yet" text="Add team members to start collecting updates." />}</Panel></div>
+      <MissingInline id="backend-gaps" /></>}
   </>
 }
 function DeveloperOverview() {
@@ -170,8 +172,8 @@ function DeveloperOverview() {
   const todays = standups.data?.find((item) => item.standupDate === today(team?.timezone))
   return <><PageHeading eyebrow="YOUR WORKSPACE · TODAY" title={`Welcome${member ? ` back, ${member.name.split(' ')[0]}` : ' back'}.`} subtitle="A quick look at your updates and reported blockers." right={<span className="date-chip"><Clock3 size={15} />{new Date().toLocaleDateString('en', { weekday: 'long', month: 'short', day: 'numeric' })}</span>} />
     {!team || !member ? <Panel><EmptyState icon={<Users size={22} />} title="Choose your workspace" text="Select a team and developer identity from the sidebar to load your live records." /></Panel> : <><div className="metric-grid developer-metrics"><Metric label="Today's standup" value={standups.loading ? '…' : todays ? 'Submitted' : 'Due'} detail={todays ? `Submitted ${new Date(todays.submittedAt).toLocaleTimeString('en', { hour: 'numeric', minute: '2-digit' })}` : 'Submit your daily update'} icon={todays ? <Check size={18} /> : <FileText size={18} />} tone={todays ? 'green' : 'blue'} /><Metric label="Open blockers" value={blockers.loading ? '…' : blockers.data?.filter((b) => b.status !== 'RESOLVED').length ?? 0} detail="Reported by you" icon={<ShieldAlert size={18} />} tone="amber" /><Metric label="Tasks assigned" value={null} detail="No task API available" icon={<Boxes size={18} />} tone="purple" /><Metric label="Pending tasks" value={null} detail="No task status API" icon={<Clock3 size={18} />} tone="amber" /><Metric label="In-progress tasks" value={null} detail="No task status API" icon={<Activity size={18} />} tone="blue" /><Metric label="Resolved tasks" value={null} detail="No task status API" icon={<Check size={18} />} tone="green" /><Metric label="Recent updates" value={standups.loading ? '…' : standups.data?.length ?? 0} detail="Standup submissions on record" icon={<FileText size={18} />} tone="blue" /></div>
-    {standups.error && <ErrorCard text={standups.error} retry={standups.reload} />}{blockers.error && <ErrorCard text={blockers.error} retry={blockers.reload} />}
-    <div className="dashboard-grid"><Panel><PanelTitle title="Your latest standup" hint="Most recent update" action={<Link to="/my-standups" className="text-link">Open standups <ArrowRight size={14} /></Link>} />{standups.loading ? <Loading /> : todays ? <div className="standup-preview"><div className="preview-date"><span className="date-square">{new Date(`${todays.standupDate}T00:00:00`).getDate()}</span><span><b>{shortDate(todays.standupDate)}</b><small>Submitted at {new Date(todays.submittedAt).toLocaleTimeString('en', { hour: 'numeric', minute: '2-digit' })}</small></span><StatusPill status={todays.status} /></div><p><b>Yesterday</b>{todays.yesterday}</p><p><b>Today</b>{todays.today}</p>{todays.blockers && <p><b>Blockers</b>{todays.blockers}</p>}</div> : <EmptyState title="Your update is waiting" text="Submit today's standup to share what you worked on and what's next." action={<Link to="/my-standups" className="button button-primary"><Plus size={15} /> Submit standup</Link>} />}</Panel><Panel><PanelTitle title="Your blockers" hint="Current records from the backend" action={<Link to="/my-blockers" className="text-link">View all <ArrowRight size={14} /></Link>} />{blockers.loading ? <Loading /> : <BlockerList items={(blockers.data ?? []).slice(0, 3)} members={member ? [member] : []} compact />}</Panel></div><MissingInline id="backend-gaps" /></>}
+      {standups.error && <ErrorCard text={standups.error} retry={standups.reload} />}{blockers.error && <ErrorCard text={blockers.error} retry={blockers.reload} />}
+      <div className="dashboard-grid"><Panel><PanelTitle title="Your latest standup" hint="Most recent update" action={<Link to="/my-standups" className="text-link">Open standups <ArrowRight size={14} /></Link>} />{standups.loading ? <Loading /> : todays ? <div className="standup-preview"><div className="preview-date"><span className="date-square">{new Date(`${todays.standupDate}T00:00:00`).getDate()}</span><span><b>{shortDate(todays.standupDate)}</b><small>Submitted at {new Date(todays.submittedAt).toLocaleTimeString('en', { hour: 'numeric', minute: '2-digit' })}</small></span><StatusPill status={todays.status} /></div><p><b>Yesterday</b>{todays.yesterday}</p><p><b>Today</b>{todays.today}</p>{todays.blockers && <p><b>Blockers</b>{todays.blockers}</p>}</div> : <EmptyState title="Your update is waiting" text="Submit today's standup to share what you worked on and what's next." action={<Link to="/my-standups" className="button button-primary"><Plus size={15} /> Submit standup</Link>} />}</Panel><Panel><PanelTitle title="Your blockers" hint="Current records from the backend" action={<Link to="/my-blockers" className="text-link">View all <ArrowRight size={14} /></Link>} />{blockers.loading ? <Loading /> : <BlockerList items={(blockers.data ?? []).slice(0, 3)} members={member ? [member] : []} compact />}</Panel></div><MissingInline id="backend-gaps" /></>}
   </>
 }
 
@@ -197,7 +199,7 @@ function DemoTaskCard({ task }: { task: typeof demoTasks[number] }) { return <ar
 function IntegrationsPage() {
   const { team } = useApp()
   const teamId = team?.id
-  
+
   const repositories = useLoad<GitHubRepository[]>(
     teamId ? `/api/teams/${teamId}/github/repositories` : null,
     [teamId],
@@ -205,7 +207,7 @@ function IntegrationsPage() {
   const { from, to } = useMemo(() => {
     const end = new Date()
     const start = new Date(end.getTime() - 7 * 24 * 60 * 60 * 1000)
-  
+
     return {
       from: start.toISOString(),
       to: end.toISOString(),
@@ -229,7 +231,7 @@ function IntegrationsPage() {
       : null,
     [teamId],
   )
-  
+
   const reviews = useLoad<{
     content: GitHubReview[]
     totalElements: number
@@ -358,189 +360,189 @@ function IntegrationsPage() {
         </Panel>
 
         <Panel className="integration-safety">
-  <PanelTitle
-    title="Development activity"
-    hint="Recent commits from connected repositories · last 7 days"
-    action={
-      <button
-        className="text-link"
-        onClick={activity.reload}
-        disabled={activity.loading}
-      >
-        Refresh
-      </button>
-    }
-  />
+          <PanelTitle
+            title="Development activity"
+            hint="Recent commits from connected repositories · last 7 days"
+            action={
+              <button
+                className="text-link"
+                onClick={activity.reload}
+                disabled={activity.loading}
+              >
+                Refresh
+              </button>
+            }
+          />
 
-  {activity.loading ? (
-    <Loading label="Loading GitHub activity..." />
-  ) : activity.error ? (
-    <ErrorCard text={activity.error} retry={activity.reload} />
-  ) : activity.data?.content.length ? (
-    <div className="demo-repo-list">
-      {activity.data.content.map((item) => (
-        <div className="demo-repo-row" key={item.id}>
-          <span className="integration-icon github-icon">
-            <GitBranch size={15} />
-          </span>
+          {activity.loading ? (
+            <Loading label="Loading GitHub activity..." />
+          ) : activity.error ? (
+            <ErrorCard text={activity.error} retry={activity.reload} />
+          ) : activity.data?.content.length ? (
+            <div className="demo-repo-list">
+              {activity.data.content.map((item) => (
+                <div className="demo-repo-row" key={item.id}>
+                  <span className="integration-icon github-icon">
+                    <GitBranch size={15} />
+                  </span>
 
-          <span>
-            <b>{item.message}</b>
-            <small>
-              {item.authorUsername ?? 'Unknown developer'}
-              {' · '}
-              {item.repositoryName}
-              {' · '}
-              {new Date(item.committedAt).toLocaleString()}
-            </small>
-          </span>
+                  <span>
+                    <b>{item.message}</b>
+                    <small>
+                      {item.authorUsername ?? 'Unknown developer'}
+                      {' · '}
+                      {item.repositoryName}
+                      {' · '}
+                      {new Date(item.committedAt).toLocaleString()}
+                    </small>
+                  </span>
 
-          {item.commitUrl && (
-            <a
-              className="text-link"
-              href={item.commitUrl}
-              target="_blank"
-              rel="noreferrer"
-            >
-              View
-            </a>
+                  {item.commitUrl && (
+                    <a
+                      className="text-link"
+                      href={item.commitUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      View
+                    </a>
+                  )}
+                </div>
+              ))}
+            </div>
+          ) : (
+            <EmptyState
+              icon={<GitPullRequest size={20} />}
+              title="No recent commits"
+              text="No GitHub commits were found in the selected seven-day period."
+            />
           )}
-        </div>
-      ))}
-    </div>
-  ) : (
-    <EmptyState
-      icon={<GitPullRequest size={20} />}
-      title="No recent commits"
-      text="No GitHub commits were found in the selected seven-day period."
-    />
-  )}
 
-  <div className="context-note">
-    GitHub activity provides context; it does not prove that a task is complete.
-  </div>
-</Panel>
-      
-      <Panel className="integration-safety">
-  <PanelTitle
-    title="Pull Request Activity"
-    hint="Recent pull requests · last 7 days"
-    action={
-      <button
-        className="text-link"
-        onClick={pullRequests.reload}
-        disabled={pullRequests.loading}
-      >
-        Refresh
-      </button>
-    }
-  />
+          <div className="context-note">
+            GitHub activity provides context; it does not prove that a task is complete.
+          </div>
+        </Panel>
 
-  {pullRequests.loading ? (
-    <Loading label="Loading pull requests..." />
-  ) : pullRequests.error ? (
-    <ErrorCard text={pullRequests.error} retry={pullRequests.reload} />
-  ) : pullRequests.data?.content.length ? (
-    <div className="demo-repo-list">
-      {pullRequests.data.content.map((pr) => (
-        <div className="demo-repo-row" key={pr.id}>
-          <span className="integration-icon github-icon">
-            <GitPullRequest size={15} />
-          </span>
+        <Panel className="integration-safety">
+          <PanelTitle
+            title="Pull Request Activity"
+            hint="Recent pull requests · last 7 days"
+            action={
+              <button
+                className="text-link"
+                onClick={pullRequests.reload}
+                disabled={pullRequests.loading}
+              >
+                Refresh
+              </button>
+            }
+          />
 
-          <span>
-            <b>#{pr.prNumber} · {pr.title}</b>
-            <small>
-              {pr.authorUsername ?? 'Unknown developer'}
-              {' · '}
-              {pr.repositoryName}
-              {' · '}
-              {new Date(pr.githubCreatedAt).toLocaleString()}
-              {' · '}
-              {pr.merged ? 'Merged' : statusLabel(pr.state)}
-            </small>
-          </span>
+          {pullRequests.loading ? (
+            <Loading label="Loading pull requests..." />
+          ) : pullRequests.error ? (
+            <ErrorCard text={pullRequests.error} retry={pullRequests.reload} />
+          ) : pullRequests.data?.content.length ? (
+            <div className="demo-repo-list">
+              {pullRequests.data.content.map((pr) => (
+                <div className="demo-repo-row" key={pr.id}>
+                  <span className="integration-icon github-icon">
+                    <GitPullRequest size={15} />
+                  </span>
 
-          <a
-            className="text-link"
-            href={pr.prUrl}
-            target="_blank"
-            rel="noreferrer"
-          >
-            View
-          </a>
-        </div>
-      ))}
-    </div>
-  ) : (
-    <EmptyState
-      icon={<GitPullRequest size={20} />}
-      title="No recent pull requests"
-      text="No pull requests were found in the selected seven-day period."
-    />
-  )}
-</Panel>
+                  <span>
+                    <b>#{pr.prNumber} · {pr.title}</b>
+                    <small>
+                      {pr.authorUsername ?? 'Unknown developer'}
+                      {' · '}
+                      {pr.repositoryName}
+                      {' · '}
+                      {new Date(pr.githubCreatedAt).toLocaleString()}
+                      {' · '}
+                      {pr.merged ? 'Merged' : statusLabel(pr.state)}
+                    </small>
+                  </span>
 
-<Panel className="integration-safety">
-  <PanelTitle
-    title="Review Activity"
-    hint="Recent pull request reviews · last 7 days"
-    action={
-      <button
-        className="text-link"
-        onClick={reviews.reload}
-        disabled={reviews.loading}
-      >
-        Refresh
-      </button>
-    }
-  />
-
-  {reviews.loading ? (
-    <Loading label="Loading reviews..." />
-  ) : reviews.error ? (
-    <ErrorCard text={reviews.error} retry={reviews.reload} />
-  ) : reviews.data?.content.length ? (
-    <div className="demo-repo-list">
-      {reviews.data.content.map((review) => (
-        <div className="demo-repo-row" key={review.id}>
-          <span className="integration-icon github-icon">
-            <MessageSquareText size={15} />
-          </span>
-          <span>
-            <b>PR #{review.prNumber} · {review.prTitle}</b>
-            <small>
-              {review.reviewerUsername ?? 'Unknown reviewer'}
-              {' · '}
-              {review.repositoryName}
-              {' · '}
-              {new Date(review.submittedAt).toLocaleString()}
-              {' · '}
-              {statusLabel(review.state)}
-            </small>
-          </span>
-          {review.reviewUrl && (
-            <a
-              className="text-link"
-              href={review.reviewUrl}
-              target="_blank"
-              rel="noreferrer"
-            >
-              View
-            </a>
+                  <a
+                    className="text-link"
+                    href={pr.prUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    View
+                  </a>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <EmptyState
+              icon={<GitPullRequest size={20} />}
+              title="No recent pull requests"
+              text="No pull requests were found in the selected seven-day period."
+            />
           )}
-        </div>
-      ))}
-    </div>
-  ) : (
-    <EmptyState
-      icon={<MessageSquareText size={20} />}
-      title="No recent reviews"
-      text="No pull request reviews were found in the selected seven-day period."
-    />
-  )}
-</Panel>
-</div>
+        </Panel>
+
+        <Panel className="integration-safety">
+          <PanelTitle
+            title="Review Activity"
+            hint="Recent pull request reviews · last 7 days"
+            action={
+              <button
+                className="text-link"
+                onClick={reviews.reload}
+                disabled={reviews.loading}
+              >
+                Refresh
+              </button>
+            }
+          />
+
+          {reviews.loading ? (
+            <Loading label="Loading reviews..." />
+          ) : reviews.error ? (
+            <ErrorCard text={reviews.error} retry={reviews.reload} />
+          ) : reviews.data?.content.length ? (
+            <div className="demo-repo-list">
+              {reviews.data.content.map((review) => (
+                <div className="demo-repo-row" key={review.id}>
+                  <span className="integration-icon github-icon">
+                    <MessageSquareText size={15} />
+                  </span>
+                  <span>
+                    <b>PR #{review.prNumber} · {review.prTitle}</b>
+                    <small>
+                      {review.reviewerUsername ?? 'Unknown reviewer'}
+                      {' · '}
+                      {review.repositoryName}
+                      {' · '}
+                      {new Date(review.submittedAt).toLocaleString()}
+                      {' · '}
+                      {statusLabel(review.state)}
+                    </small>
+                  </span>
+                  {review.reviewUrl && (
+                    <a
+                      className="text-link"
+                      href={review.reviewUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      View
+                    </a>
+                  )}
+                </div>
+              ))}
+            </div>
+          ) : (
+            <EmptyState
+              icon={<MessageSquareText size={20} />}
+              title="No recent reviews"
+              text="No pull request reviews were found in the selected seven-day period."
+            />
+          )}
+        </Panel>
+      </div>
       <Panel className="integration-safety-notes">
         <PanelTitle
           title="Integration safeguards"
@@ -582,16 +584,20 @@ function TeamManagement() {
   const [members, setMembers] = useState<Member[]>([]); const [membersLoading, setMembersLoading] = useState(false); const [editTeam, setEditTeam] = useState<Team | null>(null); const [editMember, setEditMember] = useState<Member | null>(null)
   const loadMembers = async () => { if (!team) { setMembers([]); return }; setMembersLoading(true); try { const { data } = await api.get<Member[]>(`/api/teams/${team.id}/members`); setMembers(data) } catch (error) { notify(apiMessage(error), 'error') } finally { setMembersLoading(false) } }
   useEffect(() => { loadMembers() }, [team?.id])
-  async function submitTeam(e: FormEvent) { e.preventDefault(); setLoading(true); try {
-    if (editTeam) { const { data } = await api.put<Team>(`/api/teams/${editTeam.id}`, { name: teamForm.name, timezone: teamForm.timezone, deadline: teamForm.deadline }); setTeam(data); notify('Team settings updated.') }
-    else { const { data } = await api.post<Team>('/api/teams', teamForm); await refreshTeams(); setTeam(data); notify('Team created.') }
-    setEditTeam(null); setTeamForm({ name: '', timezone: 'Asia/Kolkata', deadline: '09:30:00' })
-  } catch (error) { notify(apiMessage(error), 'error') } finally { setLoading(false) } }
+  async function submitTeam(e: FormEvent) {
+    e.preventDefault(); setLoading(true); try {
+      if (editTeam) { const { data } = await api.put<Team>(`/api/teams/${editTeam.id}`, { name: teamForm.name, timezone: teamForm.timezone, deadline: teamForm.deadline }); setTeam(data); notify('Team settings updated.') }
+      else { const { data } = await api.post<Team>('/api/teams', teamForm); await refreshTeams(); setTeam(data); notify('Team created.') }
+      setEditTeam(null); setTeamForm({ name: '', timezone: 'Asia/Kolkata', deadline: '09:30:00' })
+    } catch (error) { notify(apiMessage(error), 'error') } finally { setLoading(false) }
+  }
   async function deleteTeam(item: Team) { if (!window.confirm(`Delete “${item.name}”? This cannot be undone.`)) return; try { await api.delete(`/api/teams/${item.id}`); await refreshTeams(); notify('Team deleted.') } catch (error) { notify(apiMessage(error), 'error') } }
-  async function submitMember(e: FormEvent) { e.preventDefault(); if (!team) { notify('Select a team first.', 'error'); return }; setLoading(true); try {
-    if (editMember) await api.put(`/api/teams/${team.id}/members/${editMember.id}`, memberForm); else await api.post(`/api/teams/${team.id}/members`, memberForm)
-    setMemberForm({ name: '', email: '', slackUserId: '' }); setEditMember(null); await loadMembers(); notify(editMember ? 'Member updated.' : 'Member added.')
-  } catch (error) { notify(apiMessage(error), 'error') } finally { setLoading(false) } }
+  async function submitMember(e: FormEvent) {
+    e.preventDefault(); if (!team) { notify('Select a team first.', 'error'); return }; setLoading(true); try {
+      if (editMember) await api.put(`/api/teams/${team.id}/members/${editMember.id}`, memberForm); else await api.post(`/api/teams/${team.id}/members`, memberForm)
+      setMemberForm({ name: '', email: '', slackUserId: '' }); setEditMember(null); await loadMembers(); notify(editMember ? 'Member updated.' : 'Member added.')
+    } catch (error) { notify(apiMessage(error), 'error') } finally { setLoading(false) }
+  }
   async function deleteMember(item: Member) { if (!team || !window.confirm(`Remove ${item.name} from ${team.name}?`)) return; try { await api.delete(`/api/teams/${team.id}/members/${item.id}`); await loadMembers(); notify('Member removed.') } catch (error) { notify(apiMessage(error), 'error') } }
   const startEditTeam = async (item: Team) => {
     try {
@@ -611,7 +617,7 @@ function TeamManagement() {
   return <><PageHeading eyebrow="WORKSPACE SETTINGS" title="Team management" subtitle="Manage workspaces, people, and upcoming leave tools." /><div className="tabs"><button className={tab === 'teams' ? 'selected' : ''} onClick={() => setTab('teams')}><Users size={15} />Teams <span>{teams.length}</span></button><button className={tab === 'members' ? 'selected' : ''} onClick={() => setTab('members')}><Code2 size={15} />Team members <span>{members.length}</span></button><button className={tab === 'leave' ? 'selected' : ''} onClick={() => setTab('leave')}><CalendarDays size={15} />Leave <span className="api-tab-label">API pending</span></button></div>
     {tab === 'leave' ? <LeaveManagement teamName={team?.name} /> : tab === 'teams' ? <><div className="management-grid"><Panel><PanelTitle title={editTeam ? 'Edit team' : 'Create a team'} hint="Required fields mirror the backend request." /><form className="form-stack" onSubmit={submitTeam}><Field label="Team name"><input required value={teamForm.name} onChange={(e) => setTeamForm({ ...teamForm, name: e.target.value })} placeholder="Platform Engineering" /></Field><Field label="Team timezone"><input required value={teamForm.timezone} onChange={(e) => setTeamForm({ ...teamForm, timezone: e.target.value })} placeholder="Asia/Kolkata" /></Field><Field label="Daily standup deadline"><input required type="time" value={teamForm.deadline.slice(0, 5)} onChange={(e) => setTeamForm({ ...teamForm, deadline: `${e.target.value}:00` })} /></Field><div className="form-actions">{editTeam && <button type="button" className="button button-light" onClick={() => { setEditTeam(null); setTeamForm({ name: '', timezone: 'Asia/Kolkata', deadline: '09:30:00' }) }}>Cancel</button>}<button disabled={loading} className="button button-primary">{loading ? <LoaderCircle size={15} className="spin" /> : <Plus size={15} />}{editTeam ? 'Save changes' : 'Create team'}</button></div></form></Panel><Panel className="list-panel"><PanelTitle title="Your teams" hint={`${teams.length} workspace${teams.length === 1 ? '' : 's'}`} />{teams.map((item) => <div className={`team-row ${team?.id === item.id ? 'current' : ''}`} key={item.id}><button className="team-row-main" onClick={() => setTeam(item)}><span className="team-mark">{item.name.slice(0, 1)}</span><span><b>{item.name}</b><small>{item.timezone} · deadline {item.deadline.slice(0, 5)}</small></span>{team?.id === item.id && <span className="current-tag">CURRENT</span>}</button><button className="plain-action" title="Edit team" onClick={() => startEditTeam(item)}><Settings2 size={15} /></button><button className="plain-action danger" title="Delete team" onClick={() => deleteTeam(item)}><X size={15} /></button></div>)}{!teams.length && <EmptyState title="No teams yet" text="Create your first team using the form." />}</Panel></div><SlackSettings /></>
       : <div className="management-grid"><Panel><PanelTitle title={editMember ? 'Edit team member' : 'Add a developer'} hint={team ? `Adding to ${team.name}` : 'Select a team from the sidebar first.'} /><form className="form-stack" onSubmit={submitMember}><Field label="Full name"><input required value={memberForm.name} onChange={(e) => setMemberForm({ ...memberForm, name: e.target.value })} placeholder="Alex Morgan" /></Field><Field label="Email address"><input required type="email" value={memberForm.email} onChange={(e) => setMemberForm({ ...memberForm, email: e.target.value })} placeholder="alex@company.com" /></Field><Field label="Slack user ID (optional)"><input value={memberForm.slackUserId ?? ''} onChange={(e) => setMemberForm({ ...memberForm, slackUserId: e.target.value })} placeholder="U012ABC34" /></Field><div className="role-support-note"><ShieldAlert size={15} /><span>The backend has no role field or role-management API. Team members are not assigned a Lead or Developer role here.</span></div><div className="form-actions">{editMember && <button type="button" className="button button-light" onClick={() => { setEditMember(null); setMemberForm({ name: '', email: '', slackUserId: '' }) }}>Cancel</button>}<button disabled={loading || !team} className="button button-primary">{loading ? <LoaderCircle size={15} className="spin" /> : <Plus size={15} />}{editMember ? 'Save changes' : 'Add developer'}</button></div></form></Panel><Panel className="list-panel"><PanelTitle title={team ? `${team.name} members` : 'Team members'} hint={team ? `${members.length} people` : 'Select a team first'} />{membersLoading ? <Loading /> : members.map((item, i) => <div className="member-row" key={item.id}><span className={`mini-avatar av-${i % 5}`}>{item.name.slice(0, 1)}</span><div className="member-row-info"><b>{item.name}</b><small>{item.email}</small></div><button className="plain-action" title="Edit member" onClick={() => startEditMember(item)}><Settings2 size={15} /></button><button className="plain-action danger" title="Remove member" onClick={() => deleteMember(item)}><X size={15} /></button></div>)}{!membersLoading && !members.length && <EmptyState title="No team members yet" text="Add developers using the form." />}</Panel></div>}
-    </>
+  </>
 }
 function LeaveManagement({ teamName }: { teamName?: string }) {
   return <><div className="gap-banner"><span><CalendarDays size={18} /></span><div><b>Leave records below are examples for reviewing the proposed feature.</b><p>They are separate from your backend team/member data. Leave actions remain disabled until leave APIs exist.</p></div><DemoBadge /></div><div className="management-grid"><Panel><PanelTitle title="Record approved leave" hint={teamName ? `Preview for ${teamName}` : 'Sample form preview'} /><div className="feature-form-grid"><Field label="Team member"><select disabled defaultValue=""><option value="">Select a sample member</option>{demoMembers.map((member) => <option value={member} key={member}>{member}</option>)}</select></Field><Field label="First day"><input disabled type="date" /></Field><Field label="Last day"><input disabled type="date" /></Field><Field label="Reason (optional)"><input disabled placeholder="Optional note" /></Field><div className="form-actions"><button className="button button-primary" disabled><CalendarDays size={14} /> Save leave · API pending</button></div></div></Panel><Panel><div className="panel-title"><div><h2>Sample leave calendar</h2><small>Fictional examples · not leave records from the backend</small></div><DemoBadge /></div><div className="demo-leave-list">{demoLeave.map((record) => <div className="demo-leave-row" key={record.id}><span className="leave-date-icon"><CalendarDays size={16} /></span><div><b>{record.member}</b><small>{shortDate(record.startDate)}{record.endDate !== record.startDate ? ` – ${shortDate(record.endDate)}` : ''} · {record.note}</small></div><span className={`leave-status leave-${record.status.toLowerCase()}`}>{record.status}</span></div>)}</div></Panel></div><ProposedRoutes title="Backend gap" routes={['No create, view, edit, cancel, or leave-aware reminder/digest endpoints were found. The feature plan does not prescribe route names.']} /></>
@@ -778,12 +784,113 @@ function SlackSettings() {
 function Field({ label, children }: { label: string; children: ReactNode }) { return <label className="field"><span>{label}</span>{children}</label> }
 
 function Standups() {
-  const { team } = useApp(); const [from, setFrom] = useState(today()); const [to, setTo] = useState(today()); const [mode, setMode] = useState<'today' | 'range'>('today')
+  const { team, notify } = useApp()
+
+  const [verifications, setVerifications] = useState<Record<number, GitHubClaimVerification>>({})
+  const [verifyingId, setVerifyingId] = useState<number | null>(null)
+
+  async function verifyClaim(standupId: number) {
+    if (!team) return
+
+    setVerifyingId(standupId)
+
+    try {
+      const { data } = await api.get<GitHubClaimVerification>(
+        `/api/teams/${team.id}/standups/${standupId}/verification`
+      )
+
+      setVerifications((previous) => ({
+        ...previous,
+        [standupId]: data,
+      }))
+    } catch (error) {
+      notify(apiMessage(error), 'error')
+    } finally {
+      setVerifyingId(null)
+    }
+  }
+  const [from, setFrom] = useState(today()); const [to, setTo] = useState(today()); const [mode, setMode] = useState<'today' | 'range'>('today')
   const url = team ? mode === 'today' ? `/api/teams/${team.id}/standups/today` : `/api/teams/${team.id}/standups?from=${from}&to=${to}` : null
   const { data, loading, error, reload } = useLoad<Standup[]>(url, [team?.id, from, to, mode]); const members = useLoad<Member[]>(team ? `/api/teams/${team.id}/members` : null, [team?.id])
   const [query, setQuery] = useState(''); const results = (data ?? []).filter((item) => { const name = members.data?.find((m) => m.id === item.memberId)?.name ?? ''; return `${name} ${item.today} ${item.yesterday} ${item.blockers ?? ''}`.toLowerCase().includes(query.toLowerCase()) })
   return <><PageHeading eyebrow="TEAM UPDATES" title="Standup monitoring" subtitle="Review the updates your team has shared with the backend." right={<button className="button button-light" onClick={reload}><Activity size={15} /> Refresh</button>} /><Panel><div className="standup-toolbar"><div className="segmented"><button className={mode === 'today' ? 'active' : ''} onClick={() => setMode('today')}>Today</button><button className={mode === 'range' ? 'active' : ''} onClick={() => setMode('range')}>Date range</button></div>{mode === 'range' && <div className="date-range"><input aria-label="From date" type="date" value={from} onChange={(e) => setFrom(e.target.value)} /><span>to</span><input aria-label="To date" type="date" value={to} onChange={(e) => setTo(e.target.value)} /></div>}<div className="table-search"><Search size={14} /><input placeholder="Filter standups" value={query} onChange={(e) => setQuery(e.target.value)} /></div></div>
-    {loading ? <Loading /> : error ? <ErrorCard text={error} retry={reload} /> : results.length ? <div className="table-scroll"><table><thead><tr><th>Developer</th><th>Date</th><th>Yesterday</th><th>Today</th><th>Blockers</th><th>Status</th></tr></thead><tbody>{results.map((item) => { const person = members.data?.find((m) => m.id === item.memberId); return <tr key={item.id}><td><span className="table-person"><span className="mini-avatar av-1">{person?.name.slice(0, 1) ?? 'D'}</span><b>{person?.name ?? `Member #${item.memberId}`}</b></span></td><td>{shortDate(item.standupDate)}</td><td className="cell-copy">{item.yesterday}</td><td className="cell-copy">{item.today}</td><td className="cell-copy">{item.blockers || <span className="muted">None reported</span>}</td><td><StatusPill status={item.status} /></td></tr> })}</tbody></table></div> : <EmptyState title={query ? 'No matching standups' : 'No standups in this period'} text={query ? 'Try a different search term.' : 'Standup submissions will appear here when they are received.'} />}
+    {loading ? <Loading /> : error ? <ErrorCard text={error} retry={reload} /> : results.length ? <>
+  <div className="table-scroll"><table><thead><tr><th>Developer</th><th>Date</th><th>Yesterday</th><th>Today</th><th>Blockers</th>
+      <th>Status</th>
+      <th>Claim verification</th></tr></thead><tbody>{results.map((item) => {
+        const person = members.data?.find((m) => m.id === item.memberId); return <tr key={item.id}><td><span className="table-person"><span className="mini-avatar av-1">{person?.name.slice(0, 1) ?? 'D'}</span><b>{person?.name ?? `Member #${item.memberId}`}</b></span></td><td>{shortDate(item.standupDate)}</td><td className="cell-copy">{item.yesterday}</td><td className="cell-copy">{item.today}</td><td className="cell-copy">{item.blockers || <span className="muted">None reported</span>}</td><td><StatusPill status={item.status} /></td><td>
+          <button
+            className="button button-light button-sm"
+            type="button"
+            disabled={verifyingId === item.id}
+            onClick={() => verifyClaim(item.id)}
+          >
+            {verifyingId === item.id ? 'Verifying…' : 'Verify claim'}
+          </button>
+        </td></tr>
+      })}</tbody></table></div>
+
+      {Object.values(verifications).map((verification) => (
+        <div className="panel" key={verification.standupId} style={{ marginTop: 16 }}>
+          <h3>Claim Verification — Standup #{verification.standupId}</h3>
+      
+          <p>
+            <strong>Status: </strong>
+            <StatusPill status={verification.status} />
+          </p>
+      
+          <p>{verification.explanation}</p>
+      
+          <p>
+            <strong>Matching terms: </strong>
+            {verification.matchingTerms.length
+              ? verification.matchingTerms.join(', ')
+              : 'None'}
+          </p>
+      
+          <h4>Matching Commits ({verification.evidence.length})</h4>
+          {verification.evidence.length ? (
+            <ul>
+              {verification.evidence.map((commit) => (
+                <li key={commit.commitSha}>
+                  <a href={commit.commitUrl} target="_blank" rel="noreferrer">
+                    {commit.message}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          ) : <p>No matching commits found.</p>}
+      
+          <h4>Pull Requests ({verification.pullRequestEvidence.length})</h4>
+          {verification.pullRequestEvidence.length ? (
+            <ul>
+              {verification.pullRequestEvidence.map((pr) => (
+                <li key={pr.prNumber}>
+                  <a href={pr.prUrl} target="_blank" rel="noreferrer">
+                    #{pr.prNumber} — {pr.title}
+                  </a>
+                  {' '}({pr.merged ? 'Merged' : pr.state})
+                </li>
+              ))}
+            </ul>
+          ) : <p>No matching pull requests found.</p>}
+      
+          <h4>Reviews ({verification.reviewEvidence.length})</h4>
+          {verification.reviewEvidence.length ? (
+            <ul>
+              {verification.reviewEvidence.map((review, index) => (
+                <li key={`${review.prNumber}-${review.reviewerUsername}-${index}`}>
+                  <a href={review.reviewUrl} target="_blank" rel="noreferrer">
+                    PR #{review.prNumber} — {review.reviewerUsername}: {review.state}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          ) : <p>No matching reviews found.</p>}
+        </div>
+            ))}
+            </>
+            : <EmptyState title={query ? 'No matching standups' : 'No standups in this period'} text={query ? 'Try a different search term.' : 'Standup submissions will appear here when they are received.'} />}
   </Panel></>
 }
 

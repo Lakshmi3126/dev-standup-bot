@@ -79,3 +79,35 @@ export type GitHubReview = {
   submittedAt: string
   reviewUrl: string
 }
+export type GitHubClaimVerification = {
+  standupId: number
+  teamId: number
+  memberId: number
+  standupDate: string
+  claim: string
+  status: 'SUPPORTED' | 'PARTIALLY_SUPPORTED' | 'NO_MATCHING_EVIDENCE' | 'NEEDS_REVIEW'
+  evidenceCount: number
+  matchingTerms: string[]
+  explanation: string
+  evidence: {
+    commitSha: string
+    message: string
+    commitUrl: string
+    committedAt: string
+  }[]
+  pullRequestEvidence: {
+    prNumber: number
+    title: string
+    state: string
+    merged: boolean
+    prUrl: string
+    createdAt: string
+  }[]
+  reviewEvidence: {
+    reviewerUsername: string
+    state: string
+    submittedAt: string
+    reviewUrl: string
+    prNumber: number
+  }[]
+}

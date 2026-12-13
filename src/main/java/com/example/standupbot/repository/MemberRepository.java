@@ -28,4 +28,9 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
             String email,
             Long memberId
     );
+    boolean existsByTeamIdAndGithubUserIdAndIdNot(
+            Long teamId,
+            Long githubUserId,
+            Long memberId
+    );
 }

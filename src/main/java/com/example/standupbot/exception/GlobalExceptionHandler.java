@@ -218,6 +218,9 @@ public class GlobalExceptionHandler {
             case ValidationException ignored ->
                     HttpStatus.BAD_REQUEST;
 
+            case GitHubIntegrationException ignored ->
+                    HttpStatus.BAD_GATEWAY;
+
             default ->
                     HttpStatus.INTERNAL_SERVER_ERROR;
         };

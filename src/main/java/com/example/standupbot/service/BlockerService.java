@@ -5,6 +5,8 @@ import com.example.standupbot.dto.BlockerResponse;
 import com.example.standupbot.entity.Blocker;
 import com.example.standupbot.entity.Member;
 import com.example.standupbot.entity.Standup;
+import com.example.standupbot.entity.BlockerHistory;
+import com.example.standupbot.intelligence.BlockerReportedEvent;
 import com.example.standupbot.exception.ResourceNotFoundException;
 import com.example.standupbot.notification.BlockerAlertContent;
 import com.example.standupbot.notification.NotificationService;
@@ -12,6 +14,9 @@ import com.example.standupbot.notification.SlackMessageFormatter;
 import com.example.standupbot.repository.BlockerRepository;
 import com.example.standupbot.repository.MemberRepository;
 import com.example.standupbot.repository.StandupRepository;
+import com.example.standupbot.repository.BlockerHistoryRepository;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.beans.factory.annotation.Autowired;
 
 import org.springframework.stereotype.Service;
 
@@ -28,14 +33,19 @@ public class BlockerService {
     private final NotificationService notificationService;
     private final SlackMessageFormatter slackMessageFormatter;
     private final Clock clock;
+    private final ApplicationEventPublisher events;
+    private final BlockerHistoryRepository histories;
 
+    @Autowired
     public BlockerService(
             BlockerRepository blockerRepository,
             StandupRepository standupRepository,
             MemberRepository memberRepository,
             NotificationService notificationService,
             SlackMessageFormatter slackMessageFormatter,
-            Clock clock) {
+            Clock clock,
+            ApplicationEventPublisher events,
+            BlockerHistoryRepository histories) {
 
         this.blockerRepository = blockerRepository;
         this.standupRepository = standupRepository;
@@ -43,6 +53,15 @@ public class BlockerService {
         this.notificationService = notificationService;
         this.slackMessageFormatter = slackMessageFormatter;
         this.clock = clock;
+        this.events = events;
+        this.histories = histories;
+    }
+
+    public BlockerService(BlockerRepository blockerRepository, StandupRepository standupRepository,
+            MemberRepository memberRepository, NotificationService notificationService,
+            SlackMessageFormatter slackMessageFormatter, Clock clock) {
+        this(blockerRepository, standupRepository, memberRepository, notificationService,
+                slackMessageFormatter, clock, null, null);
     }
 
     public void processStandup(Standup standup) {
@@ -61,12 +80,26 @@ public class BlockerService {
                 standup.getTeamId())
         .stream()
         .filter(blocker ->
-                blocker.getStatus() == Blocker.Status.ACTIVE
-                || blocker.getStatus() == Blocker.Status.UNRESOLVED)
+                blocker.getLifecycleStatus() != Blocker.LifecycleStatus.RESOLVED
+                && blocker.getLifecycleStatus() != Blocker.LifecycleStatus.CLOSED)
         .toList();
 
 for (Blocker blocker : activeBlockers) {
-    blocker.setStatus(Blocker.Status.RESOLVED);
+    Blocker.LifecycleStatus previous = blocker.getLifecycleStatus();
+    blocker.setLifecycleStatus(Blocker.LifecycleStatus.RESOLVED);
+    blocker.setResolutionDescription("Resolved in standup update");
+    blocker.setResolvedByMemberId(standup.getMemberId());
+    blocker.setResolvedAt(standup.getSubmittedAt());
+    if (histories != null) {
+        BlockerHistory history = new BlockerHistory();
+        history.setBlockerId(blocker.getId());
+        history.setEventType("RESOLVED");
+        history.setActorMemberId(standup.getMemberId());
+        history.setPreviousValue(previous.name());
+        history.setNewValue("Resolved in standup update");
+        history.setOccurredAt(standup.getSubmittedAt());
+        histories.save(history);
+    }
 }
 
 blockerRepository.saveAll(activeBlockers);
@@ -100,7 +133,8 @@ blockerRepository.saveAll(activeBlockers);
                         standup.getTeamId())
                 .stream()
                 .filter(existing ->
-                        existing.getStatus() != Blocker.Status.RESOLVED)
+                        existing.getLifecycleStatus() != Blocker.LifecycleStatus.RESOLVED
+                        && existing.getLifecycleStatus() != Blocker.LifecycleStatus.CLOSED)
                 .findFirst()
                 .orElse(null);
 
@@ -120,12 +154,11 @@ blockerRepository.saveAll(activeBlockers);
                     blocker.getConsecutiveDays() + 1);
 
             if (blocker.getConsecutiveDays() >= 3) {
-                blocker.setStatus(Blocker.Status.UNRESOLVED);
-            } else {
-                blocker.setStatus(Blocker.Status.ACTIVE);
+                blocker.setLifecycleStatus(Blocker.LifecycleStatus.BLOCKED);
             }
 
             blockerRepository.save(blocker);
+            publishAnalysis(blocker);
 
             if (blocker.getConsecutiveDays() == 3) {
                 sendUnresolvedBlockerAlert(
@@ -141,9 +174,14 @@ blockerRepository.saveAll(activeBlockers);
         blocker.setFirstReportedAt(standup.getSubmittedAt());
         blocker.setLastReportedAt(standup.getSubmittedAt());
         blocker.setConsecutiveDays(1);
-        blocker.setStatus(Blocker.Status.ACTIVE);
+        if (blocker.getAssignedMemberId() == null
+                && blocker.getLifecycleStatus() != Blocker.LifecycleStatus.RESOLVED
+                && blocker.getLifecycleStatus() != Blocker.LifecycleStatus.CLOSED) {
+            blocker.setLifecycleStatus(Blocker.LifecycleStatus.OPEN);
+        }
 
         blockerRepository.save(blocker);
+        publishAnalysis(blocker);
 
         // A changed blocker is a new issue and needs an immediate alert.
         if (!sameAsPrevious) {
@@ -163,11 +201,18 @@ blockerRepository.saveAll(activeBlockers);
         blocker.setFirstReportedAt(standup.getSubmittedAt());
         blocker.setLastReportedAt(standup.getSubmittedAt());
         blocker.setConsecutiveDays(1);
-        blocker.setStatus(Blocker.Status.ACTIVE);
+        blocker.setLifecycleStatus(Blocker.LifecycleStatus.OPEN);
 
         blockerRepository.save(blocker);
+        publishAnalysis(blocker);
 
         sendBlockerAlert(standup, currentBlocker);
+    }
+
+    private void publishAnalysis(Blocker blocker) {
+        if (events != null && blocker.getId() != null) {
+            events.publishEvent(new BlockerReportedEvent(blocker.getId()));
+        }
     }
 
     private void sendBlockerAlert(

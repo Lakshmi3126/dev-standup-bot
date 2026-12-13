@@ -94,10 +94,12 @@ public class StandUpScheduler {
                 today.getDayOfWeek();
 
         
-        // if (day == DayOfWeek.SATURDAY
-        //         || day == DayOfWeek.SUNDAY) {
-        //     return;
-        // }
+       if (day == DayOfWeek.SATURDAY
+                || day == DayOfWeek.SUNDAY) {
+                log.debug("Skipping stand-up automation for team {} on {}",
+                        team.getId(), day);
+                return;
+        }
 
         LocalTime deadline =
                 team.getDeadline();

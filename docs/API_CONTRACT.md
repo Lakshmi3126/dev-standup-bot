@@ -275,6 +275,26 @@ GET /api/teams/{teamId}/blockers
 
 GET /api/teams/{teamId}/members/{memberId}/blockers
 
+Both blocker list responses retain the original fields (`id`, `memberId`, `standupId`, `description`, `firstReportedAt`, `lastReportedAt`, `consecutiveDays`, `status`) and now include the persisted lifecycle snapshot:
+
+- `lifecycleStatus` (`OPEN`, `ASSIGNED`, `IN_PROGRESS`, `BLOCKED`, `RESOLVED`, `CLOSED`)
+- `assignedMemberId`, `assignedByMemberId`, `assignedAt`, `deadline`
+- `resolutionDescription`, `resolutionNotes`, `resolvedByMemberId`, `resolvedAt`
+
+These fields are read from the blocker row, not reconstructed from history; they are present for existing blockers with no history events.
+
+## Blocker lifecycle write request bodies
+
+Lifecycle routes keep their existing paths. Write bodies contain no actor identity; the backend derives the actor from the authenticated JWT and the persisted account-to-member relationship:
+
+- `POST /api/teams/{teamId}/blockers/{blockerId}/assign`: `{ "assigneeMemberId": 42, "deadline": "2026-12-20T09:00:00Z" }` (`deadline` optional)
+- `PUT /api/blockers/{blockerId}/status`: `{ "status": "IN_PROGRESS" }`
+- `POST /api/blockers/{blockerId}/comments`: `{ "text": "…" }`
+- `PUT /api/blockers/{blockerId}/deadline`: `{ "deadline": "2026-12-20T09:00:00Z" }`
+- `POST /api/blockers/{blockerId}/resolve`: `{ "description": "…", "notes": "…" }` (`notes` optional)
+
+For compatibility, extra legacy request properties such as `actorMemberId` are ignored and never used for authorization or audit records.
+
 ---
 
 

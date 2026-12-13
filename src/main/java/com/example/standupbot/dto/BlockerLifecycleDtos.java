@@ -3,6 +3,7 @@ package com.example.standupbot.dto;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import java.time.Instant;
 
 public final class BlockerLifecycleDtos {
@@ -10,25 +11,25 @@ public final class BlockerLifecycleDtos {
 
     public enum Status { OPEN, ASSIGNED, IN_PROGRESS, BLOCKED, RESOLVED, CLOSED }
 
+    @JsonIgnoreProperties(ignoreUnknown = true)
     public record AssignRequest(
             @NotNull Long assigneeMemberId,
-            @NotNull Long actorMemberId,
             Instant deadline) {}
 
+    @JsonIgnoreProperties(ignoreUnknown = true)
     public record StatusRequest(
-            @NotNull Status status,
-            @NotNull Long actorMemberId) {}
+            @NotNull Status status) {}
 
+    @JsonIgnoreProperties(ignoreUnknown = true)
     public record CommentRequest(
-            @NotNull Long actorMemberId,
             @NotBlank @Size(max = 10000) String text) {}
 
+    @JsonIgnoreProperties(ignoreUnknown = true)
     public record DeadlineRequest(
-            @NotNull Long actorMemberId,
             @NotNull Instant deadline) {}
 
+    @JsonIgnoreProperties(ignoreUnknown = true)
     public record ResolveRequest(
-            @NotNull Long actorMemberId,
             @NotBlank @Size(max = 10000) String description,
             @Size(max = 10000) String notes) {}
 

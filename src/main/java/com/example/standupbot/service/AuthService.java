@@ -6,6 +6,7 @@ import com.example.standupbot.entity.UserRole;
 import org.springframework.stereotype.Service;
 import com.example.standupbot.repository.UserAccountRepository;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.transaction.annotation.Transactional;
 
 
 
@@ -24,6 +25,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
             this.passwordEncoder = passwordEncoder;
             this.jwtService=jwtService;
         }
+        @Transactional
         public UserAccount register(String email, String password) {
 
             if (userAccountRepository.findByEmail(email).isPresent()) {

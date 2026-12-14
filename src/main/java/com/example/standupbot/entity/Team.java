@@ -33,6 +33,9 @@ public class Team {
     @Column(name = "slack_workspace_id")
     private String slackWorkspaceId;
 
+    @Column(name = "slack_channel_id")
+    private String slackChannelId;
+
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
 
@@ -111,5 +114,13 @@ public class Team {
 
     public void setUpdatedAt(LocalDateTime updatedAt) {
         this.updatedAt = updatedAt;
+    }
+
+        public String getSlackChannelId() {
+        return slackChannelId;
+    }
+
+    public void setSlackChannelId(String slackChannelId) {
+        this.slackChannelId = slackChannelId;
     }
 }

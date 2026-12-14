@@ -71,7 +71,8 @@ class DigestDebounceServiceTest {
         team = new Team();
         team.setId(1L);
         team.setName("Engineering");
-        team.setWebhookUrl("webhook-url");
+        team.setSlackBotToken("xoxb-test-token");
+        team.setSlackChannelId("C_TEST");
 
         doReturn(scheduledFuture)
             .when(taskScheduler)
@@ -147,11 +148,7 @@ class DigestDebounceServiceTest {
          */
         runnableCaptor.getValue().run();
 
-        verify(notificationService)
-                .sendChannelMessage(
-                        "webhook-url",
-                        "Updated digest"
-                );
+        verify(notificationService).sendChannelMessage("xoxb-test-token", "C_TEST", "Updated digest");
 
         /*
          * update_count must be incremented
@@ -183,7 +180,11 @@ class DigestDebounceServiceTest {
                 .thenReturn("Updated digest");
         doThrow(new RuntimeException("Slack failed"))
                 .when(notificationService)
-                .sendChannelMessage("webhook-url", "Updated digest");
+                .sendChannelMessage(
+                        "xoxb-test-token",
+                        "C_TEST",
+                        "Updated digest"
+                );
 
         ArgumentCaptor<Runnable> runnableCaptor =
                 ArgumentCaptor.forClass(Runnable.class);

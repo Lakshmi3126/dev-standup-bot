@@ -16,6 +16,10 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
     // Find a member only if they belong to the given team.
     Optional<Member> findByIdAndTeamId(Long memberId, Long teamId);
 
+    List<Member> findByEmailIgnoreCase(String email);
+
+    List<Member> findByTeamIdAndUserAccount_Id(Long teamId, Long userAccountId);
+
     // Check whether a team has at least one member.
     boolean existsByTeamId(Long teamId);
 
@@ -26,6 +30,11 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
     boolean existsByTeamIdAndEmailAndIdNot(
             Long teamId,
             String email,
+            Long memberId
+    );
+    boolean existsByTeamIdAndGithubUserIdAndIdNot(
+            Long teamId,
+            Long githubUserId,
             Long memberId
     );
 }

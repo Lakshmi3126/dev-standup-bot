@@ -55,23 +55,26 @@ public class StandUpScheduler {
     }
 
     @Scheduled(fixedRate = 60_000)
-    public void pollTeams() {
+        public void pollTeams() {
+        log.info("StandUpScheduler poll running");
 
-        List<Team> teams =
-                teamRepository.findByActiveTrue();
+        List<Team> teams = teamRepository.findByActiveTrue();
 
         for (Team team : teams) {
-            try {
+                try {
+                log.info("Active team: id={}, name={}, channelId={}",
+                        team.getId(), team.getName(), team.getSlackChannelId());
+
                 processTeam(team);
-            } catch (Exception e) {
+                } catch (Exception e) {
                 log.error(
                         "Error processing team {}",
                         team.getId(),
                         e
                 );
-            }
+                }
         }
-    }
+        }
 
     private void processTeam(Team team) {
 
@@ -85,14 +88,17 @@ public class StandUpScheduler {
                 now.toLocalDate();
 
         LocalTime currentTime =
-                now.toLocalTime();
+                now.toLocalTime(); 
 
         DayOfWeek day =
                 today.getDayOfWeek();
 
-        if (day == DayOfWeek.SATURDAY
+        
+       if (day == DayOfWeek.SATURDAY
                 || day == DayOfWeek.SUNDAY) {
-            return;
+                log.debug("Skipping stand-up automation for team {} on {}",
+                        team.getId(), day);
+                return;
         }
 
         LocalTime deadline =
@@ -118,6 +124,11 @@ public class StandUpScheduler {
         // Keep checking after the deadline. The service skips SENT and fresh
         // PENDING digests, but can retry FAILED or abandoned PENDING digests.
         boolean deadlineReached = !currentTime.isBefore(deadline);
+
+        log.info(
+        "Team {}: currentTime={}, deadline={}, deadlineReached={}",
+        team.getId(), currentTime, deadline, deadlineReached
+);
 
         if (deadlineReached) {
             processDeadline(team, today);

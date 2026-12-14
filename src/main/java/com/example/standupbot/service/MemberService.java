@@ -9,26 +9,34 @@ import com.example.standupbot.exception.ConflictException;
 import com.example.standupbot.exception.ResourceNotFoundException;
 import com.example.standupbot.repository.MemberRepository;
 import com.example.standupbot.repository.TeamRepository;
+import com.example.standupbot.repository.UserAccountRepository;
+
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 @Service
+@Transactional
 public class MemberService {
 
     private final MemberRepository memberRepository;
     private final TeamRepository teamRepository;
+    private final UserAccountRepository userAccountRepository;
 
     public MemberService(
             MemberRepository memberRepository,
-            TeamRepository teamRepository) {
+            TeamRepository teamRepository,
+            UserAccountRepository userAccountRepository) {
         this.memberRepository = memberRepository;
         this.teamRepository = teamRepository;
+        this.userAccountRepository = userAccountRepository;
     }
 
     // CREATE MEMBER
-    // A member can only be created if the team already exists.
     public MemberResponse createMember(
             Long teamId,
             CreateMemberRequest request) {
@@ -39,10 +47,8 @@ public class MemberService {
                                 "Team not found with id: " + teamId
                         ));
 
-        // A team cannot have two members with the same email.
         if (memberRepository.existsByTeamIdAndEmail(
-                teamId,
-                request.getEmail())) {
+                teamId, request.getEmail())) {
 
             throw new ConflictException(
                     "Member with email already exists in this team: "
@@ -54,8 +60,10 @@ public class MemberService {
         member.setTeam(team);
         member.setName(request.getName());
         member.setEmail(request.getEmail());
+        userAccountRepository.findByEmailIgnoreCase(request.getEmail()).ifPresent(member::setUserAccount);
         member.setSlackUserId(request.getSlackUserId());
         member.setCreatedAt(LocalDateTime.now());
+        member.setSkills(normalizeSkills(request.getSkills()));
 
         Member savedMember = memberRepository.save(member);
 
@@ -63,10 +71,9 @@ public class MemberService {
     }
 
     // GET ALL MEMBERS OF A TEAM
-    // Only members belonging to this team are returned.
+    @Transactional(readOnly = true)
     public List<MemberResponse> getAllMembers(Long teamId) {
 
-        // First make sure the team actually exists.
         validateTeamExists(teamId);
 
         return memberRepository.findByTeamId(teamId)
@@ -75,8 +82,8 @@ public class MemberService {
                 .toList();
     }
 
-    // GET ONE MEMBER OF A TEAM
-    // The member must belong to the specified team.
+    // GET ONE MEMBER
+    @Transactional(readOnly = true)
     public MemberResponse getMemberById(
             Long teamId,
             Long memberId) {
@@ -91,7 +98,6 @@ public class MemberService {
     }
 
     // UPDATE MEMBER
-    // The member must belong to the specified team.
     public MemberResponse updateMember(
             Long teamId,
             Long memberId,
@@ -104,11 +110,8 @@ public class MemberService {
                                 "Member not found with id: " + memberId
                         ));
 
-        // Prevent changing the email to another member's email.
         if (memberRepository.existsByTeamIdAndEmailAndIdNot(
-                teamId,
-                request.getEmail(),
-                memberId)) {
+                teamId, request.getEmail(), memberId)) {
 
             throw new ConflictException(
                     "Member with email already exists in this team: "
@@ -118,7 +121,9 @@ public class MemberService {
 
         member.setName(request.getName());
         member.setEmail(request.getEmail());
+        member.setUserAccount(userAccountRepository.findByEmailIgnoreCase(request.getEmail()).orElse(null));
         member.setSlackUserId(request.getSlackUserId());
+        member.setSkills(normalizeSkills(request.getSkills()));
 
         Member updatedMember = memberRepository.save(member);
 
@@ -126,10 +131,7 @@ public class MemberService {
     }
 
     // DELETE MEMBER
-    // The member must belong to the specified team.
-    public void deleteMember(
-            Long teamId,
-            Long memberId) {
+    public void deleteMember(Long teamId, Long memberId) {
 
         Member member = memberRepository
                 .findByIdAndTeamId(memberId, teamId)
@@ -141,7 +143,7 @@ public class MemberService {
         memberRepository.delete(member);
     }
 
-    // CHECK WHETHER TEAM EXISTS
+    // VALIDATE TEAM
     private void validateTeamExists(Long teamId) {
 
         if (!teamRepository.existsById(teamId)) {
@@ -149,6 +151,22 @@ public class MemberService {
                     "Team not found with id: " + teamId
             );
         }
+    }
+
+    // REMOVE EXTRA SPACES AND DUPLICATE SKILLS
+    private Set<String> normalizeSkills(List<String> skills) {
+
+        Set<String> normalizedSkills = new LinkedHashSet<>();
+
+        if (skills != null) {
+            for (String skill : skills) {
+                if (skill != null && !skill.isBlank()) {
+                    normalizedSkills.add(skill.trim());
+                }
+            }
+        }
+
+        return normalizedSkills;
     }
 
     // ENTITY -> RESPONSE DTO
@@ -161,6 +179,7 @@ public class MemberService {
         response.setName(member.getName());
         response.setEmail(member.getEmail());
         response.setSlackUserId(member.getSlackUserId());
+        response.setSkills(member.getSkills().stream().toList());
 
         return response;
     }

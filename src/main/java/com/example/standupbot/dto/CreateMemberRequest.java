@@ -2,6 +2,9 @@ package com.example.standupbot.dto;
 
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+
+import java.util.List;
 
 public class CreateMemberRequest {
 
@@ -14,7 +17,12 @@ public class CreateMemberRequest {
 
     private String slackUserId;
 
-    // Getters and Setters
+    @Size(max = 30, message = "A member can have at most 30 skills")
+    private List<
+            @NotBlank(message = "Skill cannot be empty")
+            @Size(max = 100, message = "Skill cannot exceed 100 characters")
+            String
+            > skills;
 
     public String getName() {
         return name;
@@ -38,5 +46,13 @@ public class CreateMemberRequest {
 
     public void setSlackUserId(String slackUserId) {
         this.slackUserId = slackUserId;
+    }
+
+    public List<String> getSkills() {
+        return skills;
+    }
+
+    public void setSkills(List<String> skills) {
+        this.skills = skills;
     }
 }

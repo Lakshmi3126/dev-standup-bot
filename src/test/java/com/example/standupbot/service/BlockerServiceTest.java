@@ -119,7 +119,8 @@ class BlockerServiceTest {
         Team team = new Team();
         team.setId(1L);
         team.setName("Development Team");
-        team.setWebhookUrl("https://example.com/webhook");
+        team.setSlackBotToken("xoxb-test-token");
+        team.setSlackChannelId("C_TEST");
 
         Member member = new Member();
         member.setId(10L);
@@ -151,9 +152,11 @@ class BlockerServiceTest {
                         any(BlockerAlertContent.class));
 
         verify(notificationService)
-                .sendChannelMessage(
-                        "https://example.com/webhook",
-                        "Blocker alert message");
+        .sendChannelMessage(
+                "xoxb-test-token",
+                "C_TEST",
+                "Blocker alert message"
+        );
     }
 
     @Test
@@ -256,7 +259,9 @@ class BlockerServiceTest {
         verify(notificationService, never())
                 .sendChannelMessage(
                         anyString(),
-                        eq("Unresolved blocker alert"));
+                        anyString(),
+                        anyString()
+                );
     }
 
     @Test
@@ -290,8 +295,8 @@ class BlockerServiceTest {
         Team team = new Team();
         team.setId(1L);
         team.setName("Development Team");
-        team.setWebhookUrl("https://example.com/webhook");
-
+        team.setSlackBotToken("xoxb-test-token");
+        team.setSlackChannelId("C_TEST");
         Member member = new Member();
         member.setId(10L);
         member.setName("Lakshmi");
@@ -322,9 +327,11 @@ class BlockerServiceTest {
                         any(BlockerAlertContent.class));
 
         verify(notificationService)
-                .sendChannelMessage(
-                        "https://example.com/webhook",
-                        "Unresolved blocker alert");
+        .sendChannelMessage(
+                "xoxb-test-token",
+                "C_TEST",
+                "Unresolved blocker alert"
+        );
 
         assertEquals(3, existingBlocker.getConsecutiveDays());
         assertEquals(
@@ -490,6 +497,11 @@ class BlockerServiceTest {
                 Instant.parse("2026-09-03T04:00:00Z"));
         blocker1.setConsecutiveDays(3);
         blocker1.setStatus(Blocker.Status.UNRESOLVED);
+        blocker1.setLifecycleStatus(Blocker.LifecycleStatus.BLOCKED);
+        blocker1.setAssignedMemberId(20L);
+        blocker1.setAssignedByMemberId(30L);
+        blocker1.setAssignedAt(Instant.parse("2026-09-03T05:00:00Z"));
+        blocker1.setResolutionDeadline(Instant.parse("2026-09-05T04:00:00Z"));
 
         Blocker blocker2 = new Blocker();
         blocker2.setId(101L);
@@ -513,6 +525,11 @@ when(blockerRepository
         assertEquals(2, result.size());
         assertEquals(100L, result.get(0).id());
         assertEquals(101L, result.get(1).id());
+        assertEquals(Blocker.LifecycleStatus.BLOCKED, result.get(0).lifecycleStatus());
+        assertEquals(20L, result.get(0).assignedMemberId());
+        assertEquals(30L, result.get(0).assignedByMemberId());
+        assertEquals(Instant.parse("2026-09-03T05:00:00Z"), result.get(0).assignedAt());
+        assertEquals(Instant.parse("2026-09-05T04:00:00Z"), result.get(0).deadline());
     }
 
     
@@ -630,7 +647,8 @@ void shouldSendNewAlertWhenBlockerChanges() {
 
     Team team = new Team();
     team.setName("Development Team");
-    team.setWebhookUrl("https://example.com/webhook");
+    team.setSlackBotToken("xoxb-test-token");
+team.setSlackChannelId("C_TEST");
 
     Member member = new Member();
     member.setId(10L);
@@ -660,9 +678,12 @@ void shouldSendNewAlertWhenBlockerChanges() {
 
     verify(blockerRepository).save(existingBlocker);
 
-    verify(notificationService).sendChannelMessage(
-            "https://example.com/webhook",
-            "New blocker alert");
+    verify(notificationService)
+        .sendChannelMessage(
+                "xoxb-test-token",
+                "C_TEST",
+                "New blocker alert"
+        );
 }
 @Test
 void shouldResolveAllActiveAndUnresolvedBlockersWhenNoBlockerIsReported() {

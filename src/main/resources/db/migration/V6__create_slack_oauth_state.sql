@@ -1,0 +1,6 @@
+CREATE TABLE slack_oauth_state (
+    state VARCHAR(100) PRIMARY KEY,
+    team_id BIGINT NOT NULL REFERENCES team(id) ON DELETE CASCADE,
+    expires_at TIMESTAMP NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);

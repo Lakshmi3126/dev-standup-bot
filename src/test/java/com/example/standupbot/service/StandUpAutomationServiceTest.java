@@ -77,7 +77,8 @@ class StandUpAutomationServiceTest {
         team = new Team();
         team.setId(1L);
         team.setName("Engineering");
-        team.setWebhookUrl("webhook-url");
+        team.setSlackBotToken("xoxb-test-token");
+        team.setSlackChannelId("C_TEST");
     }
 
     @Test
@@ -200,9 +201,10 @@ void findMissingMembers_shouldExcludeMembersOnLeave() {
 
         assertSame(digest, result);
         verify(notificationService).sendChannelMessage(
-                "webhook-url",
-                "Daily Standup Digest"
-        );
+        "xoxb-test-token",
+        "C_TEST",
+        "Daily Standup Digest"
+);
         verify(digestLogService).markSent(log, null);
     }
 
@@ -231,7 +233,8 @@ void findMissingMembers_shouldExcludeMembersOnLeave() {
         assertSame(digest, result);
 
         verify(notificationService).sendChannelMessage(
-                "webhook-url",
+                "xoxb-test-token",
+                "C_TEST",
                 "Daily Standup Digest"
         );
 
@@ -261,7 +264,8 @@ void findMissingMembers_shouldExcludeMembersOnLeave() {
         doThrow(new RuntimeException("Slack failed"))
                 .when(notificationService)
                 .sendChannelMessage(
-                        "webhook-url",
+                        "xoxb-test-token",
+                        "C_TEST",
                         "Daily Standup Digest"
                 );
 
@@ -294,7 +298,7 @@ void findMissingMembers_shouldExcludeMembersOnLeave() {
                 .createPendingDigest(team, date);
 
         verify(notificationService, never())
-                .sendChannelMessage(anyString(), anyString());
+                .sendChannelMessage(anyString(), anyString(), anyString());
     }
 
     @Test
@@ -320,7 +324,7 @@ void findMissingMembers_shouldExcludeMembersOnLeave() {
                 .createPendingDigest(team, date);
 
         verify(notificationService, never())
-                .sendChannelMessage(anyString(), anyString());
+                .sendChannelMessage(anyString(), anyString(), anyString());
     }
 
     private DailyDigestData createDigest(

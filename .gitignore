@@ -74,3 +74,18 @@ Thumbs.db
 frontend/node_modules/
 frontend/dist/
 frontend/tsconfig.app.tsbuildinfo
+
+# Node
+node_modules/
+
+# Vite cache
+.vite/
+**/.vite/
+
+# Windows
+desktop.ini
+Thumbs.db
+
+# GitHub App credentials
+/secrets/
+*.pem

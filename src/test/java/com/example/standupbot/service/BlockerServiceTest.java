@@ -497,6 +497,11 @@ class BlockerServiceTest {
                 Instant.parse("2026-09-03T04:00:00Z"));
         blocker1.setConsecutiveDays(3);
         blocker1.setStatus(Blocker.Status.UNRESOLVED);
+        blocker1.setLifecycleStatus(Blocker.LifecycleStatus.BLOCKED);
+        blocker1.setAssignedMemberId(20L);
+        blocker1.setAssignedByMemberId(30L);
+        blocker1.setAssignedAt(Instant.parse("2026-09-03T05:00:00Z"));
+        blocker1.setResolutionDeadline(Instant.parse("2026-09-05T04:00:00Z"));
 
         Blocker blocker2 = new Blocker();
         blocker2.setId(101L);
@@ -520,6 +525,11 @@ when(blockerRepository
         assertEquals(2, result.size());
         assertEquals(100L, result.get(0).id());
         assertEquals(101L, result.get(1).id());
+        assertEquals(Blocker.LifecycleStatus.BLOCKED, result.get(0).lifecycleStatus());
+        assertEquals(20L, result.get(0).assignedMemberId());
+        assertEquals(30L, result.get(0).assignedByMemberId());
+        assertEquals(Instant.parse("2026-09-03T05:00:00Z"), result.get(0).assignedAt());
+        assertEquals(Instant.parse("2026-09-05T04:00:00Z"), result.get(0).deadline());
     }
 
     

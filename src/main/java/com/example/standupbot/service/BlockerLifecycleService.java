@@ -31,11 +31,12 @@ public class BlockerLifecycleService {
     private final BlockerAiAnalysisRepository analyses;
     private final NotificationService notifications;
     private final Clock clock;
+    private final AuthenticatedActorService actors;
 
     public BlockerLifecycleService(BlockerRepository blockers, StandupRepository standups,
             MemberRepository members, TeamRepository teams, BlockerHistoryRepository histories,
             BlockerCommentRepository comments, BlockerAiAnalysisRepository analyses,
-            NotificationService notifications, Clock clock) {
+            NotificationService notifications, Clock clock, AuthenticatedActorService actors) {
         this.blockers = blockers;
         this.standups = standups;
         this.members = members; this.teams = teams;
@@ -44,14 +45,15 @@ public class BlockerLifecycleService {
         this.analyses = analyses;
         this.notifications = notifications;
         this.clock = clock;
+        this.actors = actors;
     }
 
     @Transactional
     public LifecycleResponse assign(Long teamId, Long blockerId, AssignRequest request) {
+        Member actor = actors.requireAdminMemberForTeam(teamId);
         Blocker blocker = blocker(blockerId, teamId);
         Member assignee = members.findByIdAndTeamId(request.assigneeMemberId(), teamId)
                 .orElseThrow(() -> new TeamMemberMismatchException("Assignee must belong to the blocker team"));
-        Member actor = requireTeamMember(request.actorMemberId(), teamId);
         validateFuture(request.deadline());
 
         Long previousAssignee = blocker.getAssignedMemberId();
@@ -83,7 +85,8 @@ public class BlockerLifecycleService {
     @Transactional
     public LifecycleResponse status(Long blockerId, StatusRequest request) {
         Blocker blocker = blocker(blockerId, null);
-        requireAssigned(request.actorMemberId(), blocker);
+        Member actor = actors.requireMemberForTeam(teamId(blocker));
+        requireAssigned(actor, blocker);
         Blocker.LifecycleStatus next = Blocker.LifecycleStatus.valueOf(request.status().name());
         Blocker.LifecycleStatus previous = blocker.getLifecycleStatus();
         if (next == previous) return response(blocker);
@@ -95,7 +98,7 @@ public class BlockerLifecycleService {
         }
         blocker.setLifecycleStatus(next);
         blockers.save(blocker);
-        history(blocker, "STATUS_CHANGED", request.actorMemberId(), previous.name(), next.name());
+        history(blocker, "STATUS_CHANGED", actor.getId(), previous.name(), next.name());
         return response(blocker);
     }
 
@@ -103,7 +106,7 @@ public class BlockerLifecycleService {
     public LifecycleResponse deadline(Long blockerId, DeadlineRequest request) {
         Blocker blocker = blocker(blockerId, null);
         Long blockerTeamId = teamId(blocker);
-        Member actor = requireTeamMember(request.actorMemberId(), blockerTeamId);
+        Member actor = actors.requireAdminMemberForTeam(blockerTeamId);
         if (Objects.equals(actor.getId(), blocker.getAssignedMemberId())) {
             throw new ValidationException("The assigned developer cannot change the resolution deadline");
         }
@@ -122,7 +125,8 @@ public class BlockerLifecycleService {
     @Transactional
     public LifecycleResponse resolve(Long blockerId, ResolveRequest request) {
         Blocker blocker = blocker(blockerId, null);
-        requireAssigned(request.actorMemberId(), blocker);
+        Member actor = actors.requireMemberForTeam(teamId(blocker));
+        requireAssigned(actor, blocker);
         Blocker.LifecycleStatus previous = blocker.getLifecycleStatus();
         if (previous != Blocker.LifecycleStatus.ASSIGNED
                 && previous != Blocker.LifecycleStatus.IN_PROGRESS
@@ -132,30 +136,32 @@ public class BlockerLifecycleService {
         blocker.setLifecycleStatus(Blocker.LifecycleStatus.RESOLVED);
         blocker.setResolutionDescription(request.description().trim());
         blocker.setResolutionNotes(request.notes());
-        blocker.setResolvedByMemberId(request.actorMemberId());
+        blocker.setResolvedByMemberId(actor.getId());
         blocker.setResolvedAt(clock.instant());
         blockers.save(blocker);
-        history(blocker, "RESOLVED", request.actorMemberId(), previous.name(), request.description().trim());
+        history(blocker, "RESOLVED", actor.getId(), previous.name(), request.description().trim());
         return response(blocker);
     }
 
     @Transactional
     public CommentResponse addComment(Long blockerId, CommentRequest request) {
         Blocker blocker = blocker(blockerId, null);
-        requireAssigned(request.actorMemberId(), blocker);
+        Member actor = actors.requireMemberForTeam(teamId(blocker));
+        requireAssigned(actor, blocker);
         BlockerComment comment = new BlockerComment();
         comment.setBlockerId(blockerId);
-        comment.setAuthorMemberId(request.actorMemberId());
+        comment.setAuthorMemberId(actor.getId());
         comment.setText(request.text().trim());
         comment.setCreatedAt(clock.instant());
         comment = comments.save(comment);
-        history(blocker, "COMMENT_ADDED", request.actorMemberId(), null, comment.getId().toString());
+        history(blocker, "COMMENT_ADDED", actor.getId(), null, comment.getId().toString());
         return new CommentResponse(comment.getId(), blockerId, comment.getAuthorMemberId(), comment.getText(), comment.getCreatedAt());
     }
 
     @Transactional(readOnly = true)
     public List<CommentResponse> getComments(Long blockerId) {
-        blocker(blockerId, null);
+        Blocker blocker = blocker(blockerId, null);
+        requireReadAccess(blocker);
         return comments.findByBlockerIdOrderByCreatedAtAsc(blockerId).stream()
                 .map(c -> new CommentResponse(c.getId(), blockerId, c.getAuthorMemberId(), c.getText(), c.getCreatedAt()))
                 .toList();
@@ -163,7 +169,8 @@ public class BlockerLifecycleService {
 
     @Transactional(readOnly = true)
     public List<HistoryResponse> history(Long blockerId) {
-        blocker(blockerId, null);
+        Blocker blocker = blocker(blockerId, null);
+        requireReadAccess(blocker);
         return histories.findByBlockerIdOrderByOccurredAtAsc(blockerId).stream()
                 .map(h -> new HistoryResponse(h.getId(), h.getEventType(), h.getActorMemberId(), h.getPreviousValue(), h.getNewValue(), h.getOccurredAt()))
                 .toList();
@@ -171,6 +178,9 @@ public class BlockerLifecycleService {
 
     @Transactional(readOnly = true)
     public List<BlockerResponse> assigned(Long teamId, Long memberId) {
+        if (!actors.isAdmin() && !Objects.equals(actors.requireMemberForTeam(teamId).getId(), memberId)) {
+            throw new org.springframework.security.access.AccessDeniedException("Employees may only view blockers assigned to themselves");
+        }
         requireTeamMember(memberId, teamId);
         return blockers.findByTeamIdOrderByLastReportedAtDesc(teamId).stream()
                 .filter(b -> Objects.equals(memberId, b.getAssignedMemberId()))
@@ -179,6 +189,7 @@ public class BlockerLifecycleService {
 
     @Transactional(readOnly = true)
     public List<BlockerResponse> overdue(Long teamId) {
+        actors.requireAdmin();
         Instant now = clock.instant();
         return blockers.findByTeamIdOrderByLastReportedAtDesc(teamId).stream()
                 .filter(b -> b.getResolutionDeadline() != null && b.getResolutionDeadline().isBefore(now) && !closed(b))
@@ -240,9 +251,15 @@ public class BlockerLifecycleService {
     private Member requireTeamMember(Long id, Long teamId) {
         return members.findByIdAndTeamId(id, teamId).orElseThrow(() -> new ResourceNotFoundException("Team member not found"));
     }
-    private void requireAssigned(Long actor, Blocker blocker) {
-        if (!Objects.equals(actor, blocker.getAssignedMemberId())) throw new ValidationException("Only the assigned developer can perform this action");
-        requireTeamMember(actor, teamId(blocker));
+    private void requireAssigned(Member actor, Blocker blocker) {
+        if (!Objects.equals(actor.getId(), blocker.getAssignedMemberId())) {
+            throw new org.springframework.security.access.AccessDeniedException("Only the assigned developer can perform this action");
+        }
+        requireTeamMember(actor.getId(), teamId(blocker));
+    }
+    private void requireReadAccess(Blocker blocker) {
+        if (actors.isAdmin()) return;
+        requireAssigned(actors.requireMemberForTeam(teamId(blocker)), blocker);
     }
     private void history(Blocker b, String type, Long actor, String previous, String next) {
         BlockerHistory h = new BlockerHistory(); h.setBlockerId(b.getId()); h.setEventType(type); h.setActorMemberId(actor); h.setPreviousValue(previous); h.setNewValue(next); h.setOccurredAt(clock.instant()); histories.save(h);
@@ -252,6 +269,6 @@ public class BlockerLifecycleService {
         return new LifecycleResponse(b.getId(), b.getAssignedMemberId(), b.getAssignedByMemberId(), b.getAssignedAt(), b.getResolutionDeadline(), Status.valueOf(b.getLifecycleStatus().name()), b.getResolutionDescription(), b.getResolutionNotes(), b.getResolvedByMemberId(), b.getResolvedAt());
     }
     private BlockerResponse legacyResponse(Blocker b) {
-        return new BlockerResponse(b.getId(), b.getMemberId(), b.getStandupId(), b.getDescription(), b.getFirstReportedAt(), b.getLastReportedAt(), b.getConsecutiveDays(), b.getStatus());
+        return BlockerResponse.from(b);
     }
 }

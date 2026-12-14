@@ -9,6 +9,7 @@ import com.example.standupbot.exception.ConflictException;
 import com.example.standupbot.exception.ResourceNotFoundException;
 import com.example.standupbot.repository.MemberRepository;
 import com.example.standupbot.repository.TeamRepository;
+import com.example.standupbot.repository.UserAccountRepository;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -30,6 +31,9 @@ class MemberServiceTest {
 
     @Mock
     private TeamRepository teamRepository;
+
+    @Mock
+    private UserAccountRepository userAccountRepository;
 
     @InjectMocks
     private MemberService memberService;
@@ -54,6 +58,10 @@ class MemberServiceTest {
         request.setName("Keerthi");
         request.setEmail("keerthi@example.com");
         request.setSlackUserId("U12345");
+        com.example.standupbot.entity.UserAccount account = new com.example.standupbot.entity.UserAccount();
+        account.setId(25L);
+        when(userAccountRepository.findByEmailIgnoreCase("keerthi@example.com"))
+                .thenReturn(Optional.of(account));
 
         when(teamRepository.findById(1L))
                 .thenReturn(Optional.of(team));
@@ -83,7 +91,7 @@ class MemberServiceTest {
         assertEquals("keerthi@example.com", response.getEmail());
         assertEquals("U12345", response.getSlackUserId());
 
-        verify(memberRepository).save(any(Member.class));
+        verify(memberRepository).save(argThat(member -> member.getUserAccount() == account));
     }
 
     @Test

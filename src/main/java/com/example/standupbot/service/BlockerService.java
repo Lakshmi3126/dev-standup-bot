@@ -305,17 +305,7 @@ blockerRepository.saveAll(activeBlockers);
     }
 
     private BlockerResponse toResponse(Blocker blocker) {
-
-        return new BlockerResponse(
-                blocker.getId(),
-                blocker.getMemberId(),
-                blocker.getStandupId(),
-                blocker.getDescription(),
-                blocker.getFirstReportedAt(),
-                blocker.getLastReportedAt(),
-                blocker.getConsecutiveDays(),
-                blocker.getStatus()
-        );
+        return BlockerResponse.from(blocker);
     }
 
     private boolean isConsecutiveWorkingDay(

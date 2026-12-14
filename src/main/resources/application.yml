@@ -33,3 +33,12 @@ gemini:
   model: ${GEMINI_MODEL:gemini-3.8-flash}
   connect-timeout: ${GEMINI_CONNECT_TIMEOUT:5s}
   read-timeout: ${GEMINI_READ_TIMEOUT:30s}
+
+
+jwt.secret: ${JWT_SECRET}
+jwt.expiration: 8640000
+
+app:
+  admin:
+    email: ${ADMIN_EMAIL}
+    password: ${ADMIN_PASSWORD}

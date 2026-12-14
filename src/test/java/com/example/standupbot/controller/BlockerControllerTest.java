@@ -2,7 +2,10 @@ package com.example.standupbot.controller;
 
 import com.example.standupbot.dto.BlockerResponse;
 import com.example.standupbot.entity.Blocker;
+import com.example.standupbot.entity.Blocker.LifecycleStatus;
 import com.example.standupbot.service.BlockerService;
+import com.example.standupbot.service.CustomUserDetailsService;
+import com.example.standupbot.service.JwtService;
 
 import java.time.Instant;
 import java.util.List;
@@ -15,6 +18,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import static org.mockito.Mockito.when;
 
@@ -30,6 +34,12 @@ class BlockerControllerTest {
 
     @Autowired
     private BlockerService blockerService;
+
+    @MockitoBean
+    private JwtService jwtService;
+
+    @MockitoBean
+    private CustomUserDetailsService userDetailsService;
 
     @TestConfiguration
     static class TestConfig {
@@ -95,5 +105,27 @@ class BlockerControllerTest {
                 .andExpect(jsonPath("$[0].memberId").value(10))
                 .andExpect(jsonPath("$[0].status")
                         .value("ACTIVE"));
+    }
+
+    @Test
+    void listResponseIncludesPersistedLifecycleSnapshot() throws Exception {
+        Instant assignedAt = Instant.parse("2026-09-04T05:00:00Z");
+        Instant deadline = Instant.parse("2026-09-05T05:00:00Z");
+        BlockerResponse response = new BlockerResponse(
+                102L, 10L, 52L, "Waiting on credentials",
+                Instant.parse("2026-09-04T04:00:00Z"), assignedAt, 1,
+                Blocker.Status.ACTIVE, LifecycleStatus.IN_PROGRESS,
+                11L, 12L, assignedAt, deadline,
+                null, null, null, null);
+        when(blockerService.getTeamBlockers(1L)).thenReturn(List.of(response));
+
+        mockMvc.perform(get("/api/teams/1/blockers"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].status").value("ACTIVE"))
+                .andExpect(jsonPath("$[0].lifecycleStatus").value("IN_PROGRESS"))
+                .andExpect(jsonPath("$[0].assignedMemberId").value(11))
+                .andExpect(jsonPath("$[0].assignedByMemberId").value(12))
+                .andExpect(jsonPath("$[0].assignedAt").exists())
+                .andExpect(jsonPath("$[0].deadline").exists());
     }
 }

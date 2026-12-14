@@ -9,6 +9,7 @@ import com.example.standupbot.exception.ConflictException;
 import com.example.standupbot.exception.ResourceNotFoundException;
 import com.example.standupbot.repository.MemberRepository;
 import com.example.standupbot.repository.TeamRepository;
+import com.example.standupbot.repository.UserAccountRepository;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,12 +25,15 @@ public class MemberService {
 
     private final MemberRepository memberRepository;
     private final TeamRepository teamRepository;
+    private final UserAccountRepository userAccountRepository;
 
     public MemberService(
             MemberRepository memberRepository,
-            TeamRepository teamRepository) {
+            TeamRepository teamRepository,
+            UserAccountRepository userAccountRepository) {
         this.memberRepository = memberRepository;
         this.teamRepository = teamRepository;
+        this.userAccountRepository = userAccountRepository;
     }
 
     // CREATE MEMBER
@@ -56,6 +60,7 @@ public class MemberService {
         member.setTeam(team);
         member.setName(request.getName());
         member.setEmail(request.getEmail());
+        userAccountRepository.findByEmailIgnoreCase(request.getEmail()).ifPresent(member::setUserAccount);
         member.setSlackUserId(request.getSlackUserId());
         member.setCreatedAt(LocalDateTime.now());
         member.setSkills(normalizeSkills(request.getSkills()));
@@ -116,6 +121,7 @@ public class MemberService {
 
         member.setName(request.getName());
         member.setEmail(request.getEmail());
+        member.setUserAccount(userAccountRepository.findByEmailIgnoreCase(request.getEmail()).orElse(null));
         member.setSlackUserId(request.getSlackUserId());
         member.setSkills(normalizeSkills(request.getSkills()));
 

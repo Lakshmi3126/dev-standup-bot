@@ -27,8 +27,24 @@ public class Member {
     @Column(name = "slack_user_id")
     private String slackUserId;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "user_account_id")
+    private UserAccount userAccount;
+    public UserAccount getUserAccount() {
+        return userAccount;
+    }
+
+    public void setUserAccount(UserAccount userAccount) {
+        this.userAccount = userAccount;
+    }
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
+
+    @Column(name = "github_user_id")
+    private Long githubUserId;
+
+    @Column(name = "github_username")
+    private String githubUsername;
 
     // A member can have multiple technical skills.
     @ElementCollection(fetch = FetchType.LAZY)
@@ -91,9 +107,25 @@ public class Member {
         return skills;
     }
 
+
     public void setSkills(Set<String> skills) {
         this.skills = skills != null
                 ? new LinkedHashSet<>(skills)
                 : new LinkedHashSet<>();
+    }
+    public Long getGithubUserId() {
+        return githubUserId;
+    }
+
+    public void setGithubUserId(Long githubUserId) {
+        this.githubUserId = githubUserId;
+    }
+
+    public String getGithubUsername() {
+        return githubUsername;
+    }
+
+    public void setGithubUsername(String githubUsername) {
+        this.githubUsername = githubUsername;
     }
 }

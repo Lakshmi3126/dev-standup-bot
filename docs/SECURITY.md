@@ -4,32 +4,19 @@ This file consolidates all security-relevant decisions scattered across the othe
 
 ---
 
-## 1. Authentication & Authorization (v1 Status)
+## 1. Authentication & Authorization
 
-**No authentication or authorization is implemented in v1.**
+JWT login and Spring Security role checks are implemented. `/api/auth/login` issues a token with the account email as `sub` and the persisted `ADMIN` or `EMPLOYEE` role. The JWT filter reloads the account and installs its authorities in the SecurityContext.
 
-The blocker lifecycle endpoints also accept `actorMemberId` in request bodies. The service checks that the supplied ID exists in the relevant team and, for developer actions, matches the assigned member. These are consistency checks only: a caller can submit another member's ID, so they do not authenticate the caller or securely enforce a Team Lead/Developer role. The deadline operation currently permits a same-team member other than the assigned developer; it cannot prove that this member is a Team Lead until authenticated roles exist.
+Blocker lifecycle mutations derive the actor from that SecurityContext, reload the `UserAccount`, and resolve the `Member` linked to that account in the blocker team. Request DTOs do not accept `actorMemberId`; legacy extra JSON fields are ignored. Assignment/deadline operations require ADMIN, and employee status/comment/resolve operations require the linked member to be the assigned member. Employee assigned-blocker, comment, and history reads are restricted to that same member. Audit records use the resolved member ID.
 
-Any client with network access to the API can:
+The existing `member.user_account_id` relationship is used for this mapping; no new schema is required. ADMIN-only member creation/update links an existing account when the administrator sets the member email to that account's email. Public registration does not automatically attach itself to a pre-existing member. If an existing account/member pair is not linked, an ADMIN must re-save that member with the matching account email; lifecycle requests deny unlinked identities. No caller-supplied actor ID or employee self-linking path is used.
 
-- Call any endpoint
-- Read or write any team's data
-- Submit standups as any `memberId`
+### Remaining authorization scope
 
-This is a deliberate, explicit non-goal for v1 (see PROJECT_SPEC.md §5), not an oversight. It assumes deployment on a trusted internal network, not the public internet.
-
-### Before any public-facing or multi-organization deployment:
-
-- [ ] Add API key or OAuth-based authentication
-- [ ] Add per-team authorization (a caller should only access their own team's data)
-- [ ] Rate-limit the standup submission endpoint
-- [ ] Revisit this file and update this section before removing the warning
-
-### Smallest appropriate follow-up for blocker role enforcement (not implemented)
-
-Use Spring Security's OAuth 2.0 Resource Server support to validate JWTs issued by the application's identity provider (using its issuer/JWK configuration). Derive the caller identity and team/role claims from the validated security context, map the authenticated subject to a member, and enforce `TEAM_LEAD` for assignment/deadline operations and `DEVELOPER` plus assigned-member ownership for status/comment/resolution operations. Continue checking team membership in the database. Do not use request `actorMemberId` as the authenticated identity, and do not add custom token parsing or token issuance in this service.
-
-All four contributors must explicitly acknowledge this limitation before deploying to AWS EC2 (see DEPLOYMENT.md).
+- [ ] Apply team membership/ownership checks consistently to all non-lifecycle API families; ADMIN/EMPLOYEE role checks alone do not scope every team CRUD/read endpoint to a user's teams.
+- [ ] Rate-limit public registration and login endpoints.
+- [ ] Revisit deployment controls before exposing the service publicly.
 
 ---
 
@@ -56,7 +43,7 @@ All four contributors must explicitly acknowledge this limitation before deployi
 
 ## 3. Data Isolation Between Teams
 
-Team data must remain logically isolated (see PROJECT_SPEC.md §3.14). In v1, this isolation is enforced only at the query level (every repository query for standups/members/blockers must filter by `team_id`), not by authentication — so it protects against bugs, not malicious access. Do not treat query-level filtering as a substitute for authorization; it is a data-integrity measure, not a security boundary, until auth is added.
+Blocker lifecycle operations resolve the authenticated user's member row inside the blocker team and validate assignee membership. Employee lifecycle access is limited to the blocker assigned to that linked member. This does not yet make every other API family team-scoped; apply explicit membership checks there before treating team IDs as a security boundary.
 
 ---
 

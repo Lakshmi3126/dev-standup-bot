@@ -275,10 +275,67 @@ GET /api/teams/{teamId}/blockers
 
 GET /api/teams/{teamId}/members/{memberId}/blockers
 
----
+Both blocker list responses retain the original fields (`id`, `memberId`, `standupId`, `description`, `firstReportedAt`, `lastReportedAt`, `consecutiveDays`, `status`) and now include the persisted lifecycle snapshot:
+
+- `lifecycleStatus` (`OPEN`, `ASSIGNED`, `IN_PROGRESS`, `BLOCKED`, `RESOLVED`, `CLOSED`)
+- `assignedMemberId`, `assignedByMemberId`, `assignedAt`, `deadline`
+- `resolutionDescription`, `resolutionNotes`, `resolvedByMemberId`, `resolvedAt`
+
+These fields are read from the blocker row, not reconstructed from history; they are present for existing blockers with no history events.
+
+## Blocker lifecycle write request bodies
+
+Lifecycle routes keep their existing paths. Write bodies contain no actor identity; the backend derives the actor from the authenticated JWT and the persisted account-to-member relationship:
+
+- `POST /api/teams/{teamId}/blockers/{blockerId}/assign`: `{ "assigneeMemberId": 42, "deadline": "2026-12-20T09:00:00Z" }` (`deadline` optional)
+- `PUT /api/blockers/{blockerId}/status`: `{ "status": "IN_PROGRESS" }`
+- `POST /api/blockers/{blockerId}/comments`: `{ "text": "…" }`
+- `PUT /api/blockers/{blockerId}/deadline`: `{ "deadline": "2026-12-20T09:00:00Z" }`
+- `POST /api/blockers/{blockerId}/resolve`: `{ "description": "…", "notes": "…" }` (`notes` optional)
+
+For compatibility, extra legacy request properties such as `actorMemberId` are ignored and never used for authorization or audit records.
 
 
-# 8. GITHUB ACTIVITY APIs
+
+
+# 8. LEAVE MANAGEMENT APIs
+
+Leave records are managed for individual team members.
+
+## Add Leave
+
+POST /api/teams/{teamId}/members/{memberId}/leaves
+
+
+
+## Get Member Leave History
+
+GET /api/teams/{teamId}/members/{memberId}/leaves
+
+
+## Update Leave
+
+PUT /api/teams/{teamId}/members/{memberId}/leaves/{leaveId}
+
+
+
+
+## Cancel Leave
+
+DELETE /api/teams/{teamId}/members/{memberId}/leaves/{leaveId}
+
+Cancels the leave record. The record is retained in the database with `cancelled = true`.
+
+### Leave API Rules
+
+- A member must belong to the team specified in the URL.
+- Start and end dates are required.
+- End date must not be earlier than start date.
+- Overlapping active leave periods for the same member are rejected.
+- Cancelled leave records cannot be updated or cancelled again.
+- Leave records are not physically deleted.
+
+# 9. GITHUB ACTIVITY APIs
 
 All activity endpoints are scoped to a team.
 
@@ -342,8 +399,9 @@ Response fields:
 Both endpoints return Spring Data paginated responses.
 
 ---
+ develop
 
-# 9. ERROR RESPONSE
+# 10. ERROR RESPONSE
 
 Use a consistent structure.
 
@@ -359,7 +417,7 @@ Example:
 
 ---
 
-# 10. HTTP STATUS CODES
+# 11. HTTP STATUS CODES
 
 200 OK
 201 CREATED
@@ -371,7 +429,7 @@ Example:
 
 ---
 
-# 11. API RULES
+# 12. API RULES
 
 1. Do not change endpoint names without team discussion.
 2. Do not change request/response structures without updating this file.
@@ -382,7 +440,7 @@ Example:
 7. Never return `slackBotToken` or `webhookUrl` in any response body — write-only fields.
 8. No auth is enforced in v1 (see §1 Security Note); do not assume caller identity in business logic.
 
-# 12. GITHUB INTEGRATION APIs
+# 13. GITHUB INTEGRATION APIs
 
 ## Trigger GitHub Synchronization
 

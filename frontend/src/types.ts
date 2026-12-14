@@ -8,9 +8,33 @@ export type Blocker = {
   id: number; memberId: number; standupId: number; description: string
   firstReportedAt: string; lastReportedAt: string; consecutiveDays: number
   status: 'ACTIVE' | 'RESOLVED' | 'UNRESOLVED' | string
+  lifecycleStatus?: LifecycleStatus
+  assignedMemberId?: number | null
+  assignedByMemberId?: number | null
+  assignedAt?: string | null
+  deadline?: string | null
+  resolutionDescription?: string | null
+  resolutionNotes?: string | null
+  resolvedByMemberId?: number | null
+  resolvedAt?: string | null
 }
+export type LifecycleStatus = 'OPEN' | 'ASSIGNED' | 'IN_PROGRESS' | 'BLOCKED' | 'RESOLVED' | 'CLOSED'
+export type BlockerLifecycle = {
+  blockerId: number; assignedMemberId: number | null; assignedByMemberId: number | null
+  assignedAt: string | null; deadline: string | null; status: LifecycleStatus
+  resolutionDescription: string | null; resolutionNotes: string | null
+  resolvedByMemberId: number | null; resolvedAt: string | null
+}
+export type BlockerComment = { id: number; blockerId: number; authorMemberId: number; text: string; createdAt: string }
+export type BlockerHistory = { id: number; eventType: string; actorMemberId: number; previousValue: string | null; newValue: string | null; occurredAt: string }
 export type TeamPayload = { name: string; timezone: string; deadline: string }
 export type MemberPayload = { name: string; email: string; slackUserId?: string }
+export type Task = {
+  id: number; teamId: number; assignedMemberId: number; assignedMemberName: string
+  title: string; description: string | null; priority: 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT'
+  status: 'TODO' | 'IN_PROGRESS' | 'BLOCKED' | 'COMPLETED'; dueDate: string | null
+  createdAt: string; updatedAt: string
+}
 export type GitHubRepository = {
   id: number
   teamId: number

@@ -63,6 +63,45 @@ a { color: inherit; text-decoration: none; }
 .backend-note { display: flex; align-items: center; gap: 9px; min-height: 36px; padding: 7px 11px; margin-bottom: 22px; background: #f1f4fc; border: 1px solid #e7ebf6; border-radius: 7px; color: #717b92; font-size: 10px; }
 .note-icon { display: grid; place-items: center; color: #7784ad; }
 .backend-note b { color: #525e82; }
+.auth-form { width: min(390px, 100%); margin-top: 24px; display: grid; gap: 15px; }
+.auth-mode-link { padding: 0; border: 0; background: transparent; color: #7569d8; font: inherit; cursor: pointer; }
+.auth-mode-tabs { display: flex; gap: 8px; width: min(390px, 100%); margin-top: 20px; border-bottom: 1px solid #e8eaf1; }
+.auth-mode-tabs button { padding: 9px 12px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: #9096a9; font: inherit; cursor: pointer; }
+.auth-mode-tabs button.active { border-bottom-color: #776be0; color: #5f54c4; font-weight: 700; }
+.auth-registration-note { margin: -4px 0 0; color: #858ba0; font-size: 11px; line-height: 1.6; }
+.auth-success { padding: 10px 12px; border: 1px solid #ccebdd; border-radius: 8px; background: #f2fbf6; color: #347b5e; font-size: 12px; }
+.auth-error { align-items: center; padding: 10px; }
+.auth-error p { margin: 0; }
+.auth-submit { width: 100%; justify-content: center; }
+.mapped-member { margin: 7px 7px 0; color: #82899c; font-size: 10px; line-height: 1.5; }
+.blocker-lifecycle-layout { display: grid; grid-template-columns: minmax(270px, .85fr) minmax(450px, 1.5fr); gap: 14px; align-items: start; }
+.lifecycle-list-panel, .lifecycle-detail-panel { padding: 16px; min-width: 0; }
+.lifecycle-search { width: 100%; margin: 12px 0; }
+.lifecycle-blocker-list { display: grid; gap: 6px; max-height: 690px; overflow: auto; }
+.lifecycle-blocker-option { width: 100%; border: 1px solid transparent; border-radius: 8px; background: #fff; padding: 10px 8px; display: flex; align-items: center; text-align: left; gap: 10px; color: inherit; }
+.lifecycle-blocker-option:hover, .lifecycle-blocker-option.selected { background: #f6f5ff; border-color: #e8e5ff; }
+.lifecycle-option-content { flex: 1; min-width: 0; display: grid; gap: 5px; }
+.lifecycle-option-content b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
+.lifecycle-option-content small, .lifecycle-detail-panel small { color: #9097a9; font-size: 9px; }
+.lifecycle-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding: 14px 0; border-bottom: 1px solid #eef0f4; }
+.lifecycle-summary > div { display: grid; gap: 7px; min-width: 0; }
+.lifecycle-summary small { letter-spacing: .7px; font-weight: 700; }
+.lifecycle-summary b { font-size: 11px; overflow-wrap: anywhere; }
+.lifecycle-action-form { display: grid; gap: 11px; border-bottom: 1px solid #eef0f4; padding: 16px 0; }
+.lifecycle-action-form h3, .lifecycle-timeline h3 { font-size: 12px; margin: 0; color: #454b60; }
+.lifecycle-action-form label { display: grid; gap: 6px; color: #747b8e; font-size: 10px; }
+.lifecycle-action-form label input, .lifecycle-action-form label select, .lifecycle-action-form textarea { border: 1px solid #e7e9f0; border-radius: 7px; padding: 9px; color: #454b60; background: #fff; font-size: 11px; min-width: 0; }
+.lifecycle-form-row { display: flex; gap: 10px; align-items: end; flex-wrap: wrap; }
+.lifecycle-form-row > label { flex: 1; min-width: 150px; }
+.api-gap-note { padding: 10px; margin: 10px 0; background: #fff9ed; border: 1px solid #f6ebd6; border-radius: 7px; color: #866b3e; font-size: 10px; line-height: 1.5; }
+.lifecycle-timeline { display: grid; gap: 11px; padding-top: 15px; }
+.lifecycle-event { display: flex; gap: 10px; font-size: 10px; }
+.lifecycle-event > i { margin: 3px 0 0 2px; flex: 0 0 7px; width: 7px; height: 7px; border-radius: 50%; background: #8174e8; }
+.lifecycle-event > div { display: grid; gap: 4px; }
+.lifecycle-event small, .lifecycle-comment small, .lifecycle-muted { color: #969cad; font-size: 9px; }
+.lifecycle-event p, .lifecycle-comment p { margin: 0; color: #646b7e; white-space: pre-wrap; overflow-wrap: anywhere; }
+.lifecycle-comment { border-left: 2px solid #e6e3ff; padding: 4px 0 4px 9px; display: grid; gap: 5px; font-size: 10px; }
+@media (max-width: 950px) { .blocker-lifecycle-layout { grid-template-columns: 1fr; } }
 .backend-note a { margin-left: auto; display: flex; align-items: center; gap: 4px; color: #6960ba; font-weight: 700; white-space: nowrap; }
 .page-heading { display: flex; justify-content: space-between; align-items: flex-end; margin: 26px 0 22px; gap: 20px; }
 .eyebrow { color: #8c86d8; font-weight: 700; font-size: 9px; letter-spacing: 1.15px; margin-bottom: 7px; }

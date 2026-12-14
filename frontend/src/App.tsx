@@ -2,11 +2,13 @@ import { FormEvent, ReactNode, createContext, useContext, useEffect, useMemo, us
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import {
   Activity, AlertCircle, ArrowRight, ArrowUpRight, BarChart3,
-  Boxes, CalendarDays, Check, ChevronDown, Clock3, Code2, FileDown,
+  Boxes, CalendarDays, Check, ChevronDown, Clock3, Code2,
   FileText, GitBranch, GitPullRequest, LayoutDashboard, LoaderCircle, Menu, MessageSquareText,
   Plus, Search, Settings2, ShieldAlert, Sparkles, Users, X,
 } from 'lucide-react'
 import { api, apiMessage } from './api'
+import BlockerLifecycleWorkspace from './BlockerLifecycleWorkspace'
+import TaskAssignments from './TaskAssignments'
 import type {
   Blocker,
   Member,
@@ -19,23 +21,32 @@ import type {
   GitHubPullRequest,
   GitHubReview,
   GitHubClaimVerification,
+  Task,
 } from './types'
-import { demoBlockers, demoLeave, demoMembers, demoReport, demoTasks } from './mock/proposedDemoData'
 import {
   Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts'
 
 type Role = 'lead' | 'developer'
+type Principal = { email: string; role: Role } | null
+function readPrincipal(token: string | null): Principal {
+  if (!token) return null
+  try {
+    const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')))
+    const role = payload.role === 'ADMIN' ? 'lead' : payload.role === 'EMPLOYEE' ? 'developer' : null
+    return role && typeof payload.sub === 'string' ? { email: payload.sub, role } : null
+  } catch { return null }
+}
 type Toast = { id: number; text: string; kind: 'success' | 'error' }
 type AppState = {
-  role: Role | null; setRole: (role: Role | null) => void
+  role: Role | null; email: string | null; logout: () => void
   team: Team | null; setTeam: (team: Team | null) => void
   member: Member | null; setMember: (member: Member | null) => void
   teams: Team[]; refreshTeams: () => Promise<void>
   notify: (text: string, kind?: Toast['kind']) => void
 }
 const State = createContext<AppState | null>(null)
-function useApp() { const state = useContext(State); if (!state) throw new Error('App context unavailable'); return state }
+export function useApp() { const state = useContext(State); if (!state) throw new Error('App context unavailable'); return state }
 const today = (timeZone?: string) => {
   const date = new Date()
   if (timeZone) {
@@ -51,29 +62,32 @@ const timeAgo = (value: string) => {
 const statusLabel = (value: string) => value.replaceAll('_', ' ').toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase())
 
 export default function App() {
-  const [role, setRoleState] = useState<Role | null>(() => sessionStorage.getItem('standup-role') as Role | null)
+  const [principal, setPrincipal] = useState<Principal>(() => readPrincipal(sessionStorage.getItem('standup-token')))
+  const role = principal?.role ?? null
+  const email = principal?.email ?? null
   const [team, setTeam] = useState<Team | null>(null)
   const [member, setMember] = useState<Member | null>(null)
   const [teams, setTeams] = useState<Team[]>([])
   const [toasts, setToasts] = useState<Toast[]>([])
-  const setRole = (next: Role | null) => { setRoleState(next); if (next) sessionStorage.setItem('standup-role', next); else sessionStorage.removeItem('standup-role') }
+  const logout = () => { sessionStorage.removeItem('standup-token'); setPrincipal(null); setTeam(null); setMember(null); setTeams([]) }
   const notify = (text: string, kind: Toast['kind'] = 'success') => {
     const id = Date.now() + Math.random(); setToasts((items) => [...items, { id, text, kind }]); window.setTimeout(() => setToasts((items) => items.filter((item) => item.id !== id)), 4200)
   }
   const refreshTeams = async () => { const { data } = await api.get<Team[]>('/api/teams'); setTeams(data); if (team && !data.some((item) => item.id === team.id)) setTeam(data[0] ?? null); else if (!team && data[0]) setTeam(data[0]) }
-  useEffect(() => { refreshTeams().catch(() => undefined) }, [])
-  const value = useMemo(() => ({ role, setRole, team, setTeam, member, setMember, teams, refreshTeams, notify }), [role, team, member, teams])
+  useEffect(() => { const expired = () => logout(); window.addEventListener('standup-session-expired', expired); return () => window.removeEventListener('standup-session-expired', expired) }, [])
+  useEffect(() => { if (role) refreshTeams().catch(() => undefined); else { setTeams([]); setTeam(null); setMember(null) } }, [role])
+  const value = useMemo(() => ({ role, email, logout, team, setTeam, member, setMember, teams, refreshTeams, notify }), [role, email, team, member, teams])
   return <State.Provider value={value}>
-    {!role ? <Welcome /> : <div className="app-frame"><Sidebar /><div className="main-column"><Topbar /><main className="page-wrap"><BackendNotice /><Routes>
+    {!role ? <Welcome onLogin={(token) => { sessionStorage.setItem('standup-token', token); setPrincipal(readPrincipal(token)) }} /> : <div className="app-frame"><Sidebar /><div className="main-column"><Topbar /><main className="page-wrap"><BackendNotice /><Routes>
       <Route path="/" element={<Overview />} />
       <Route path="/teams" element={<RoleGate allow="lead"><TeamManagement /></RoleGate>} />
       <Route path="/standups" element={<RoleGate allow="lead"><Standups /></RoleGate>} />
       <Route path="/workspace" element={<BlockerWorkspace />} />
-      <Route path="/tasks" element={<RoleGate allow="lead"><TaskFeature audience="lead" /></RoleGate>} />
+      <Route path="/tasks" element={<RoleGate allow="lead"><TaskAssignments audience="lead" /></RoleGate>} />
       <Route path="/analytics" element={<RoleGate allow="lead"><Analytics /></RoleGate>} />
       <Route path="/integrations" element={<RoleGate allow="lead"><IntegrationsPage /></RoleGate>} />
       <Route path="/my-standups" element={<RoleGate allow="developer"><MyStandups /></RoleGate>} />
-      <Route path="/my-tasks" element={<RoleGate allow="developer"><TaskFeature audience="developer" /></RoleGate>} />
+      <Route path="/my-tasks" element={<RoleGate allow="developer"><TaskAssignments audience="developer" /></RoleGate>} />
       <Route path="/my-blockers" element={<RoleGate allow="developer"><MyBlockers /></RoleGate>} />
       <Route path="*" element={<Overview />} />
     </Routes></main></div>
@@ -87,9 +101,23 @@ function RoleGate({ allow, children }: { allow: Role; children: ReactNode }) {
   return role === allow ? children : <Navigate to="/" replace />
 }
 
-function Welcome() {
-  const { setRole, teams } = useApp()
-  return <div className="welcome-page"><div className="welcome-top"><div className="brand"><span className="brand-mark"><Activity size={17} /></span><span>standup<span className="brand-dot">.</span></span></div><span className="welcome-caption">A clearer view of the work</span></div><section className="welcome-content"><div className="welcome-kicker"><span className="live-dot" /> TEAM PULSE, MADE SIMPLE</div><h1>Start the day<br /><span>on the same page.</span></h1><p className="welcome-copy">A home for daily updates, team blockers, and the work that moves things forward.</p><div className="role-cards"><button className="role-card" onClick={() => setRole('lead')}><span className="role-icon violet"><Users size={21} /></span><span className="role-text"><b>Team Lead</b><small>Team health, standups & blockers</small></span><ArrowRight size={18} className="role-arrow" /></button><button className="role-card" onClick={() => setRole('developer')}><span className="role-icon blue"><Code2 size={21} /></span><span className="role-text"><b>Developer</b><small>Your updates & reported blockers</small></span><ArrowRight size={18} className="role-arrow" /></button></div><div className="welcome-foot"><span><ShieldAlert size={15} /> View mode only</span><span className="sep-dot">·</span><span>{teams.length ? `${teams.length} team${teams.length === 1 ? '' : 's'} connected` : 'Connect to your backend to begin'}</span></div></section><span className="welcome-orb orb-one" /><span className="welcome-orb orb-two" /></div>
+function Welcome({ onLogin }: { onLogin: (token: string) => void }) {
+  const [email, setEmail] = useState(''); const [password, setPassword] = useState(''); const [confirmPassword, setConfirmPassword] = useState(''); const [error, setError] = useState(''); const [notice, setNotice] = useState(''); const [busy, setBusy] = useState(false); const [mode, setMode] = useState<'login' | 'register'>('login')
+  function switchMode(next: 'login' | 'register') { setMode(next); setError(''); setNotice('') }
+  async function submit(event: FormEvent) {
+    event.preventDefault(); setBusy(true); setError(''); setNotice('')
+    try {
+      if (mode === 'register') {
+        if (password !== confirmPassword) { setError('The passwords do not match.'); return }
+        await api.post('/api/auth/register', { email, password })
+        setMode('login'); setConfirmPassword(''); setNotice('Account created. Sign in with your email and password.')
+        return
+      }
+      const { data } = await api.post<{ token: string }>('/api/auth/login', { email, password }); onLogin(data.token)
+    } catch (reason) { setError(apiMessage(reason)) } finally { setBusy(false) }
+  }
+  const registering = mode === 'register'
+  return <div className="welcome-page"><div className="welcome-top"><div className="brand"><span className="brand-mark"><Activity size={17} /></span><span>standup<span className="brand-dot">.</span></span></div><div className="welcome-caption"><button type="button" className="auth-mode-link" onClick={() => switchMode(registering ? 'login' : 'register')}>{registering ? 'Already registered? Sign in' : 'New here? Create an account'}</button></div></div><section className="welcome-content"><div className="welcome-kicker"><span className="live-dot" /> TEAM PULSE, MADE SIMPLE</div><h1>{registering ? <>Create your<br /><span>account.</span></> : <>Welcome<br /><span>back.</span></>}</h1><p className="welcome-copy">{registering ? 'Register an employee account to get started.' : 'Sign in with an account you have registered or that your administrator created.'}</p><div className="auth-mode-tabs"><button type="button" className={!registering ? 'active' : ''} onClick={() => switchMode('login')}>Sign in</button><button type="button" className={registering ? 'active' : ''} onClick={() => switchMode('register')}>Create account</button></div><form className="auth-form" onSubmit={submit}><Field label="Email"><input type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></Field><Field label="Password"><input type="password" autoComplete={registering ? 'new-password' : 'current-password'} required value={password} onChange={(e) => setPassword(e.target.value)} /></Field>{registering && <><Field label="Confirm password"><input type="password" autoComplete="new-password" required value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} /></Field><p className="auth-registration-note">Registration creates an EMPLOYEE account. Ask your team administrator to add the same email as a team member to access team features.</p></>}{notice && <div className="auth-success" role="status">{notice}</div>}{error && <div className="error-card auth-error"><AlertCircle size={17} /><p>{error}</p></div>}<button className="button button-primary auth-submit" disabled={busy}>{busy ? registering ? 'Creating account…' : 'Signing in…' : registering ? 'Create account' : 'Sign in'} <ArrowRight size={16} /></button></form><div className="welcome-foot"><span><ShieldAlert size={15} /> Backend authenticated</span></div></section><span className="welcome-orb orb-one" /><span className="welcome-orb orb-two" /></div>
 }
 
 const leadLinks = [
@@ -109,28 +137,27 @@ const developerLinks = [
   { to: '/my-blockers', label: 'My blockers', icon: MessageSquareText },
 ]
 function Sidebar() {
-  const { role, team, setTeam, teams, member, setMember } = useApp()
-  const [members, setMembers] = useState<Member[]>([])
+  const { role, email, team, setTeam, teams, member, setMember } = useApp()
   const links = role === 'lead' ? leadLinks : developerLinks
-  useEffect(() => { if (team) api.get<Member[]>(`/api/teams/${team.id}/members`).then(({ data }) => { setMembers(data); if (member && !data.some((m) => m.id === member.id)) setMember(null) }).catch(() => setMembers([])); else setMembers([]) }, [team?.id])
+  useEffect(() => { if (team) api.get<Member[]>(`/api/teams/${team.id}/members`).then(({ data }) => { const matched = data.find((m) => m.email.toLowerCase() === email?.toLowerCase()) ?? null; setMember(matched) }).catch(() => setMember(null)); else setMember(null) }, [team?.id, email])
   return <aside className="sidebar"><div className="sidebar-brand"><div className="brand"><span className="brand-mark"><Activity size={16} /></span><span>standup<span className="brand-dot">.</span></span></div><button className="icon-button mobile-menu" aria-label="Open menu"><Menu size={18} /></button></div><div className="workspace-chip"><div className="workspace-avatar">{(team?.name ?? 'S').slice(0, 1).toUpperCase()}</div><div className="workspace-label"><small>WORKSPACE</small><b>{team?.name ?? 'Select a team'}</b></div><ChevronDown size={14} /></div><label className="team-select-label" htmlFor="team-select">Current team</label><select id="team-select" className="sidebar-select" value={team?.id ?? ''} onChange={(e) => { const selected = teams.find((item) => item.id === Number(e.target.value)); setTeam(selected ?? null); setMember(null) }}><option value="">Choose a team</option>{teams.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select>
-    {role === 'developer' && <><label className="team-select-label member-label" htmlFor="member-select">Developer identity</label><select id="member-select" className="sidebar-select" value={member?.id ?? ''} onChange={(e) => setMember(members.find((m) => m.id === Number(e.target.value)) ?? null)}><option value="">Choose a member</option>{members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select></>}
+    {role === 'developer' && <div className="mapped-member">{member ? `Signed in as ${member.name}` : 'This account email is not linked to a member in this team.'}</div>}
     <div className="nav-label">WORKSPACE</div><nav className="side-nav">{links.map(({ to, label, icon: Icon }) => <NavLink key={to} to={to} end={to === '/'} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}><Icon size={17} strokeWidth={1.8} /><span>{label}</span></NavLink>)}</nav><div className="sidebar-spacer" /><div className="sidebar-profile"><span className={`profile-avatar ${role === 'lead' ? 'lead-avatar' : ''}`}>{role === 'lead' ? 'TL' : member?.name?.slice(0, 1).toUpperCase() ?? 'D'}</span><div className="profile-meta"><b>{role === 'lead' ? 'Team Lead view' : member?.name ?? 'Developer view'}</b><small>{role === 'lead' ? 'TEAM LEAD' : 'DEVELOPER'}</small></div></div>
   </aside>
 }
 function Topbar() {
-  const { role, setRole } = useApp(); const location = useLocation(); const navigate = useNavigate()
+  const { role, email, logout } = useApp(); const location = useLocation(); const navigate = useNavigate()
   const label = useMemo(() => [...leadLinks, ...developerLinks].find((item) => item.to === location.pathname)?.label ?? 'Overview', [location.pathname])
-  return <header className="topbar"><div className="crumb"><span>Workspace</span><span className="crumb-slash">/</span><b>{label}</b></div><div className="topbar-actions"><span className="view-only-topbar">VIEW MODE</span><span className="topbar-divider" /><button className="view-switch" onClick={() => { setRole(role === 'lead' ? 'developer' : 'lead'); navigate('/') }}><span className="view-switch-dot" />{role === 'lead' ? 'Team Lead' : 'Developer'}<ChevronDown size={13} /></button></div></header>
+  return <header className="topbar"><div className="crumb"><span>Workspace</span><span className="crumb-slash">/</span><b>{label}</b></div><div className="topbar-actions"><span className="view-only-topbar">{role === 'lead' ? 'ADMIN' : 'EMPLOYEE'} · {email}</span><span className="topbar-divider" /><button className="button button-light button-sm" onClick={() => { logout(); navigate('/') }}>Sign out</button></div></header>
 }
-function BackendNotice() { return <div className="backend-note"><span className="note-icon"><ShieldAlert size={15} /></span><span><b>Viewing mode only.</b> This backend has no login or role authorization, so switching roles changes the UI view only.</span><a href="#backend-gaps" onClick={(event) => { event.preventDefault(); document.getElementById('backend-gaps')?.scrollIntoView({ behavior: 'smooth' }) }}>API limitations <ArrowUpRight size={13} /></a></div> }
+function BackendNotice() { return <div className="backend-note"><span className="note-icon"><ShieldAlert size={15} /></span><span><b>Signed in with the backend account.</b> Access is enforced by the Spring Security role in your JWT.</span><a href="#backend-gaps" onClick={(event) => { event.preventDefault(); document.getElementById('backend-gaps')?.scrollIntoView({ behavior: 'smooth' }) }}>API limitations <ArrowUpRight size={13} /></a></div> }
 
-function PageHeading({ eyebrow, title, subtitle, right }: { eyebrow?: string; title: string; subtitle?: string; right?: ReactNode }) { return <div className="page-heading"><div>{eyebrow && <div className="eyebrow">{eyebrow}</div>}<h1>{title}</h1>{subtitle && <p>{subtitle}</p>}</div>{right && <div className="heading-actions">{right}</div>}</div> }
-function Panel({ children, className = '' }: { children: ReactNode; className?: string }) { return <section className={`panel ${className}`}>{children}</section> }
-function PanelTitle({ title, hint, action }: { title: string; hint?: string; action?: ReactNode }) { return <div className="panel-title"><div><h2>{title}</h2>{hint && <small>{hint}</small>}</div>{action}</div> }
-function EmptyState({ icon = <FileText size={20} />, title, text, action }: { icon?: ReactNode; title: string; text: string; action?: ReactNode }) { return <div className="empty-state"><div className="empty-icon">{icon}</div><b>{title}</b><p>{text}</p>{action}</div> }
-function Loading({ label = 'Loading live data…' }: { label?: string }) { return <div className="loading-state" role="status"><div className="skeleton-block title-skeleton" /><div className="skeleton-block line-skeleton" /><div className="skeleton-block line-skeleton short-skeleton" /><span><LoaderCircle size={13} className="spin" />{label}</span></div> }
-function useLoad<T>(url: string | null, deps: unknown[] = []): { data: T | null; loading: boolean; error: string | null; reload: () => void } {
+export function PageHeading({ eyebrow, title, subtitle, right }: { eyebrow?: string; title: string; subtitle?: string; right?: ReactNode }) { return <div className="page-heading"><div>{eyebrow && <div className="eyebrow">{eyebrow}</div>}<h1>{title}</h1>{subtitle && <p>{subtitle}</p>}</div>{right && <div className="heading-actions">{right}</div>}</div> }
+export function Panel({ children, className = '' }: { children: ReactNode; className?: string }) { return <section className={`panel ${className}`}>{children}</section> }
+export function PanelTitle({ title, hint, action }: { title: string; hint?: string; action?: ReactNode }) { return <div className="panel-title"><div><h2>{title}</h2>{hint && <small>{hint}</small>}</div>{action}</div> }
+export function EmptyState({ icon = <FileText size={20} />, title, text, action }: { icon?: ReactNode; title: string; text: string; action?: ReactNode }) { return <div className="empty-state"><div className="empty-icon">{icon}</div><b>{title}</b><p>{text}</p>{action}</div> }
+export function Loading({ label = 'Loading live data…' }: { label?: string }) { return <div className="loading-state" role="status"><div className="skeleton-block title-skeleton" /><div className="skeleton-block line-skeleton" /><div className="skeleton-block line-skeleton short-skeleton" /><span><LoaderCircle size={13} className="spin" />{label}</span></div> }
+export function useLoad<T>(url: string | null, deps: unknown[] = []): { data: T | null; loading: boolean; error: string | null; reload: () => void } {
   const [data, setData] = useState<T | null>(null); const [loading, setLoading] = useState(Boolean(url)); const [error, setError] = useState<string | null>(null); const [tick, setTick] = useState(0)
   useEffect(() => {
     let live = true; if (!url) { setLoading(false); setData(null); setError(null); return }
@@ -139,7 +166,7 @@ function useLoad<T>(url: string | null, deps: unknown[] = []): { data: T | null;
   }, [url, tick, ...deps])
   return { data, loading, error, reload: () => setTick((value) => value + 1) }
 }
-function ErrorCard({ text, retry }: { text: string; retry?: () => void }) { return <div className="error-card"><AlertCircle size={18} /><div><b>Couldn’t load this data</b><p>{text}</p></div>{retry && <button className="button button-light button-sm" onClick={retry}>Try again</button>}</div> }
+export function ErrorCard({ text, retry }: { text: string; retry?: () => void }) { return <div className="error-card"><AlertCircle size={18} /><div><b>Couldn’t load this data</b><p>{text}</p></div>{retry && <button className="button button-light button-sm" onClick={retry}>Try again</button>}</div> }
 function Metric({ label, value, detail, icon, tone = 'purple', delta }: { label: string; value: number | string | null; detail: string; icon: ReactNode; tone?: string; delta?: string }) { return <div className="metric-card"><div className="metric-top"><span>{label}</span><span className={`metric-icon ${tone}`}>{icon}</span></div><div className="metric-value">{value === null ? <span className="metric-na">N/A</span> : value}</div><div className="metric-detail">{delta && <span className="metric-delta">{delta}</span>}{detail}</div></div> }
 function StatusPill({ status }: { status: string }) { const kind = status.toLowerCase().replaceAll('_', '-'); return <span className={`status-pill status-${kind}`}><span />{statusLabel(status)}</span> }
 
@@ -152,14 +179,15 @@ function LeadOverview() {
   const members = useLoad<Member[]>(id ? `/api/teams/${id}/members` : null, [id])
   const blockers = useLoad<Blocker[]>(id ? `/api/teams/${id}/blockers` : null, [id])
   const standups = useLoad<Standup[]>(id ? `/api/teams/${id}/standups/today` : null, [id])
-  const error = members.error || blockers.error || standups.error
+  const tasks = useLoad<Task[]>(id ? `/api/teams/${id}/tasks` : null, [id])
+  const error = members.error || blockers.error || standups.error || tasks.error
   const open = (blockers.data ?? []).filter((b) => b.status === 'ACTIVE' || b.status === 'UNRESOLVED').length
   const resolved = (blockers.data ?? []).filter((b) => b.status === 'RESOLVED').length
   const chart = useMemo(() => (blockers.data ?? []).reduce<{ name: string; blockers: number }[]>((acc, item) => { const key = statusLabel(item.status); const found = acc.find((row) => row.name === key); if (found) found.blockers += 1; else acc.push({ name: key, blockers: 1 }); return acc }, []), [blockers.data])
   const latest = [...(standups.data ?? [])].sort((a, b) => b.submittedAt.localeCompare(a.submittedAt)).slice(0, 4)
   return <><PageHeading eyebrow="TEAM PULSE · TODAY" title={`Good morning${team ? `, ${team.name}` : ''}.`} subtitle="Here’s what the backend is reporting for your team today." right={<span className="date-chip"><Clock3 size={15} />{new Date().toLocaleDateString('en', { weekday: 'long', month: 'short', day: 'numeric' })}</span>} />
-    {!team && !teams.length ? <Panel><EmptyState icon={<Users size={22} />} title="Connect your first team" text="Create a team to begin loading live standups and blockers." action={<Link to="/teams" className="button button-primary"><Plus size={16} /> Create team</Link>} /></Panel> : !team ? <Panel><EmptyState title="Choose a team" text="Select a team from the sidebar to view its live activity." /></Panel> : error ? <ErrorCard text={error} retry={() => { members.reload(); blockers.reload(); standups.reload() }} /> : null}
-    {team && <><div className="metric-grid"><Metric label="Developers" value={members.data?.length ?? (members.loading ? '…' : 0)} detail="Current team members" icon={<Users size={18} />} /><Metric label="Total blockers" value={blockers.loading ? '…' : blockers.data?.length ?? 0} detail="Blocker records returned" icon={<MessageSquareText size={18} />} tone="blue" /><Metric label="Open blockers" value={blockers.loading ? '…' : open} detail="Active or unresolved" icon={<ShieldAlert size={18} />} tone="amber" /><Metric label="Resolved blockers" value={blockers.loading ? '…' : resolved} detail="Reported as resolved" icon={<Check size={18} />} tone="green" /><Metric label="Tasks in progress" value={null} detail="No task API available" icon={<Boxes size={18} />} tone="blue" /><Metric label="Overdue tasks" value={null} detail="No task deadline API" icon={<Clock3 size={18} />} tone="rose" /></div>
+    {!team && !teams.length ? <Panel><EmptyState icon={<Users size={22} />} title="Connect your first team" text="Create a team to begin loading live standups and blockers." action={<Link to="/teams" className="button button-primary"><Plus size={16} /> Create team</Link>} /></Panel> : !team ? <Panel><EmptyState title="Choose a team" text="Select a team from the sidebar to view its live activity." /></Panel> : error ? <ErrorCard text={error} retry={() => { members.reload(); blockers.reload(); standups.reload(); tasks.reload() }} /> : null}
+    {team && <><div className="metric-grid"><Metric label="Developers" value={members.data?.length ?? (members.loading ? '…' : 0)} detail="Current team members" icon={<Users size={18} />} /><Metric label="Total blockers" value={blockers.loading ? '…' : blockers.data?.length ?? 0} detail="Blocker records returned" icon={<MessageSquareText size={18} />} tone="blue" /><Metric label="Open blockers" value={blockers.loading ? '…' : open} detail="Active or unresolved" icon={<ShieldAlert size={18} />} tone="amber" /><Metric label="Resolved blockers" value={blockers.loading ? '…' : resolved} detail="Reported as resolved" icon={<Check size={18} />} tone="green" /><Metric label="Tasks in progress" value={tasks.loading ? '…' : tasks.data?.filter((task) => task.status === 'IN_PROGRESS').length ?? 0} detail="Live team task records" icon={<Boxes size={18} />} tone="blue" /><Metric label="Overdue tasks" value={tasks.loading ? '…' : tasks.data?.filter((task) => task.dueDate && task.dueDate < today(team.timezone) && task.status !== 'COMPLETED').length ?? 0} detail="Past due and not complete" icon={<Clock3 size={18} />} tone="rose" /></div>
       <div className="dashboard-grid"><Panel className="activity-panel"><PanelTitle title="Team activity" hint="Today’s standup submissions" action={<Link to="/standups" className="text-link">View all <ArrowRight size={14} /></Link>} />{standups.loading ? <Loading /> : standups.error ? <ErrorCard text={standups.error} retry={standups.reload} /> : latest.length ? <div className="activity-list">{latest.map((item) => { const person = members.data?.find((m) => m.id === item.memberId); return <div className="activity-row" key={item.id}><div className="activity-avatar">{person?.name?.slice(0, 1) ?? 'D'}</div><div className="activity-body"><b>{person?.name ?? `Member #${item.memberId}`} <span>submitted a standup</span></b><small>{item.today}</small></div><span className="activity-time">{new Date(item.submittedAt).toLocaleTimeString('en', { hour: 'numeric', minute: '2-digit' })}</span><StatusPill status={item.status} /></div> })}</div> : <EmptyState title="No standups yet today" text="Team updates will appear here as members submit them." />}</Panel><Panel className="chart-panel"><PanelTitle title="Blocker snapshot" hint="Current status from live blocker records" />{blockers.loading ? <Loading /> : blockers.error ? <ErrorCard text={blockers.error} retry={blockers.reload} /> : chart.length ? <div className="chart-wrap"><ResponsiveContainer width="100%" height={220}><AreaChart data={chart} margin={{ left: -25, right: 5, top: 12 }}><defs><linearGradient id="blocker-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#7868e8" stopOpacity={0.24} /><stop offset="95%" stopColor="#7868e8" stopOpacity={0} /></linearGradient></defs><CartesianGrid vertical={false} stroke="#edf0f5" /><XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: '#858ca0', fontSize: 11 }} /><YAxis allowDecimals={false} axisLine={false} tickLine={false} tick={{ fill: '#858ca0', fontSize: 11 }} /><Tooltip /><Area type="monotone" dataKey="blockers" stroke="#7868e8" strokeWidth={2.5} fill="url(#blocker-fill)" /></AreaChart></ResponsiveContainer></div> : <div className="chart-empty"><div className="chart-total">{blockers.data?.length ?? 0}<small>total blockers</small></div><p>No blocker records to chart yet.</p></div>}</Panel></div>
       <div className="bottom-grid"><Panel><PanelTitle title="Blocker focus" hint="Items needing team attention" action={<Link to="/workspace" className="text-link">Open workspace <ArrowRight size={14} /></Link>} />{blockers.loading ? <Loading /> : <BlockerList items={(blockers.data ?? []).filter((item) => item.status !== 'RESOLVED').slice(0, 3)} members={members.data ?? []} compact />}</Panel><Panel><PanelTitle title="Team coverage" hint="People in this workspace" action={<Link to="/teams" className="text-link">Manage team <ArrowRight size={14} /></Link>} />{members.loading ? <Loading /> : members.data?.length ? <div className="coverage"><div className="coverage-avatars">{members.data.slice(0, 6).map((m, i) => <span className={`mini-avatar av-${i % 5}`} key={m.id}>{m.name.slice(0, 1)}</span>)}{members.data.length > 6 && <span className="mini-avatar more-avatar">+{members.data.length - 6}</span>}</div><div className="coverage-copy"><b>{members.data.length} team member{members.data.length === 1 ? '' : 's'}</b><small>Connected to {team?.name}</small></div></div> : <EmptyState title="No developers yet" text="Add team members to start collecting updates." />}</Panel></div>
       <MissingInline id="backend-gaps" /></>}
@@ -169,36 +197,25 @@ function DeveloperOverview() {
   const { team, member } = useApp(); const mid = member?.id; const tid = team?.id
   const standups = useLoad<Standup[]>(mid && tid ? `/api/teams/${tid}/members/${mid}/standups` : null, [mid, tid])
   const blockers = useLoad<Blocker[]>(mid && tid ? `/api/teams/${tid}/members/${mid}/blockers` : null, [mid, tid])
+  const tasks = useLoad<Task[]>(mid && tid ? `/api/teams/${tid}/members/${mid}/tasks` : null, [mid, tid])
   const todays = standups.data?.find((item) => item.standupDate === today(team?.timezone))
   return <><PageHeading eyebrow="YOUR WORKSPACE · TODAY" title={`Welcome${member ? ` back, ${member.name.split(' ')[0]}` : ' back'}.`} subtitle="A quick look at your updates and reported blockers." right={<span className="date-chip"><Clock3 size={15} />{new Date().toLocaleDateString('en', { weekday: 'long', month: 'short', day: 'numeric' })}</span>} />
-    {!team || !member ? <Panel><EmptyState icon={<Users size={22} />} title="Choose your workspace" text="Select a team and developer identity from the sidebar to load your live records." /></Panel> : <><div className="metric-grid developer-metrics"><Metric label="Today's standup" value={standups.loading ? '…' : todays ? 'Submitted' : 'Due'} detail={todays ? `Submitted ${new Date(todays.submittedAt).toLocaleTimeString('en', { hour: 'numeric', minute: '2-digit' })}` : 'Submit your daily update'} icon={todays ? <Check size={18} /> : <FileText size={18} />} tone={todays ? 'green' : 'blue'} /><Metric label="Open blockers" value={blockers.loading ? '…' : blockers.data?.filter((b) => b.status !== 'RESOLVED').length ?? 0} detail="Reported by you" icon={<ShieldAlert size={18} />} tone="amber" /><Metric label="Tasks assigned" value={null} detail="No task API available" icon={<Boxes size={18} />} tone="purple" /><Metric label="Pending tasks" value={null} detail="No task status API" icon={<Clock3 size={18} />} tone="amber" /><Metric label="In-progress tasks" value={null} detail="No task status API" icon={<Activity size={18} />} tone="blue" /><Metric label="Resolved tasks" value={null} detail="No task status API" icon={<Check size={18} />} tone="green" /><Metric label="Recent updates" value={standups.loading ? '…' : standups.data?.length ?? 0} detail="Standup submissions on record" icon={<FileText size={18} />} tone="blue" /></div>
-      {standups.error && <ErrorCard text={standups.error} retry={standups.reload} />}{blockers.error && <ErrorCard text={blockers.error} retry={blockers.reload} />}
+    {!team || !member ? <Panel><EmptyState icon={<Users size={22} />} title="Choose your workspace" text="Select a team; your member identity is matched to your signed-in email." /></Panel> : <><div className="metric-grid developer-metrics"><Metric label="Today's standup" value={standups.loading ? '…' : todays ? 'Submitted' : 'Due'} detail={todays ? `Submitted ${new Date(todays.submittedAt).toLocaleTimeString('en', { hour: 'numeric', minute: '2-digit' })}` : 'Submit your daily update'} icon={todays ? <Check size={18} /> : <FileText size={18} />} tone={todays ? 'green' : 'blue'} /><Metric label="Open blockers" value={blockers.loading ? '…' : blockers.data?.filter((b) => b.status !== 'RESOLVED').length ?? 0} detail="Reported by you" icon={<ShieldAlert size={18} />} tone="amber" /><Metric label="Tasks assigned" value={tasks.loading ? '…' : tasks.data?.length ?? 0} detail="Live tasks assigned to you" icon={<Boxes size={18} />} tone="purple" /><Metric label="Pending tasks" value={tasks.loading ? '…' : tasks.data?.filter((task) => task.status === 'TODO').length ?? 0} detail="Waiting to start" icon={<Clock3 size={18} />} tone="amber" /><Metric label="In-progress tasks" value={tasks.loading ? '…' : tasks.data?.filter((task) => task.status === 'IN_PROGRESS').length ?? 0} detail="Currently in progress" icon={<Activity size={18} />} tone="blue" /><Metric label="Completed tasks" value={tasks.loading ? '…' : tasks.data?.filter((task) => task.status === 'COMPLETED').length ?? 0} detail="Marked complete" icon={<Check size={18} />} tone="green" /><Metric label="Recent updates" value={standups.loading ? '…' : standups.data?.length ?? 0} detail="Standup submissions on record" icon={<FileText size={18} />} tone="blue" /></div>
+      {standups.error && <ErrorCard text={standups.error} retry={standups.reload} />}{blockers.error && <ErrorCard text={blockers.error} retry={blockers.reload} />}{tasks.error && <ErrorCard text={tasks.error} retry={tasks.reload} />}
       <div className="dashboard-grid"><Panel><PanelTitle title="Your latest standup" hint="Most recent update" action={<Link to="/my-standups" className="text-link">Open standups <ArrowRight size={14} /></Link>} />{standups.loading ? <Loading /> : todays ? <div className="standup-preview"><div className="preview-date"><span className="date-square">{new Date(`${todays.standupDate}T00:00:00`).getDate()}</span><span><b>{shortDate(todays.standupDate)}</b><small>Submitted at {new Date(todays.submittedAt).toLocaleTimeString('en', { hour: 'numeric', minute: '2-digit' })}</small></span><StatusPill status={todays.status} /></div><p><b>Yesterday</b>{todays.yesterday}</p><p><b>Today</b>{todays.today}</p>{todays.blockers && <p><b>Blockers</b>{todays.blockers}</p>}</div> : <EmptyState title="Your update is waiting" text="Submit today's standup to share what you worked on and what's next." action={<Link to="/my-standups" className="button button-primary"><Plus size={15} /> Submit standup</Link>} />}</Panel><Panel><PanelTitle title="Your blockers" hint="Current records from the backend" action={<Link to="/my-blockers" className="text-link">View all <ArrowRight size={14} /></Link>} />{blockers.loading ? <Loading /> : <BlockerList items={(blockers.data ?? []).slice(0, 3)} members={member ? [member] : []} compact />}</Panel></div><MissingInline id="backend-gaps" /></>}
   </>
 }
 
-function MissingInline({ id }: { id: string }) { return <div className="capability-note" id={id}><Sparkles size={15} /><div><b>Features awaiting backend support</b><p>Tasks and assignments, authentication and roles, AI analysis, comments, escalations, and notifications are not exposed by this backend. Dashboard totals show “N/A” where records are unavailable.</p></div><Link to="/tasks">Review gaps <ArrowRight size={13} /></Link></div> }
-function ApiPending({ children }: { children: ReactNode }) { return <div className="api-pending"><span className="pending-dot" />API pending<span className="pending-copy">{children}</span></div> }
-function DemoBadge() { return <span className="demo-badge"><Sparkles size={12} />DEMO · SAMPLE DATA</span> }
-function ProposedRoutes({ title, routes }: { title: string; routes: string[] }) { return <Panel className="proposed-routes"><PanelTitle title={title} hint="Proposed in the new feature plan · not called by this frontend" /><div className="route-list">{routes.map((route) => <code key={route}>{route}</code>)}</div></Panel> }
-
-function TaskFeature({ audience }: { audience: 'lead' | 'developer' }) {
-  const isLead = audience === 'lead'
-  const states = ['TODO', 'IN_PROGRESS', 'BLOCKED', 'COMPLETED']
-  const visibleTasks = isLead ? demoTasks : demoTasks.filter((task) => task.assignee === 'Alex Chen')
-  return <><PageHeading eyebrow="PROPOSED FEATURE · API PENDING" title={isLead ? 'Task assignments' : 'My assigned tasks'} subtitle={isLead ? 'Plan team work, assign owners, and track delivery.' : 'Demo developer: Alex Chen · assigned work preview.'} right={isLead ? <button className="button button-primary" disabled title="Task creation API is not available"><Plus size={15} /> Create task</button> : undefined} />
-    <div className="gap-banner"><span><Boxes size={18} /></span><div><b>These task records are sample data for reviewing the proposed workflow.</b><p>They are not returned by your backend and are not submitted or saved. Task actions stay disabled until the task API is available.</p></div><DemoBadge /></div>
-    <div className="task-toolbar"><div className="filter-chips">{(isLead ? ['All members', 'All priorities', 'All statuses', 'Due date'] : ['All statuses', 'Due date']).map((item) => <button key={item} disabled title="Task API pending">{item}<ChevronDown size={12} /></button>)}</div>{isLead && <button className="button button-light button-sm" disabled><FileDown size={14} /> Export</button>}</div>
-    <div className="task-board">{states.map((state) => { const items = visibleTasks.filter((task) => task.status === state); return <Panel className="task-column" key={state}><div className="task-column-title"><b>{statusLabel(state)}</b><span>{items.length}</span></div>{items.length ? <div className="demo-task-list">{items.map((task) => <DemoTaskCard key={task.id} task={task} />)}</div> : <div className="task-column-empty"><div className="empty-icon"><Boxes size={18} /></div><b>No sample tasks here</b><small>This lane has no records in the demo set.</small></div>}</Panel> })}</div>
-    <div className="feature-preview-grid"><Panel><PanelTitle title={isLead ? 'Create and assign a task' : 'Task details and progress'} hint="Form preview · saving is disabled until APIs are implemented" />{isLead ? <div className="feature-form-grid"><Field label="Task title"><input disabled placeholder="e.g. Integrate the payment provider" /></Field><Field label="Assignee"><select disabled defaultValue=""><option value="">Select a sample member</option>{demoMembers.map((name) => <option key={name}>{name}</option>)}</select></Field><Field label="Priority"><select disabled defaultValue=""><option value="">Select priority</option></select></Field><Field label="Due date"><input disabled type="date" /></Field><Field label="Description"><textarea disabled rows={3} placeholder="Describe the task and expected outcome…" /></Field><div className="form-actions"><button className="button button-primary" disabled><Plus size={14} /> Create task · API pending</button></div></div> : <EmptyState icon={<FileText size={20} />} title={`${visibleTasks.length} sample task${visibleTasks.length === 1 ? '' : 's'} for Alex Chen`} text="These examples show the proposed task details, status, priority, and due date. They are not assignments from your backend." />}</Panel><ProposedRoutes title="Suggested task endpoints" routes={['POST /api/teams/{teamId}/tasks', 'GET /api/teams/{teamId}/tasks', 'GET /api/teams/{teamId}/members/{memberId}/tasks', 'PUT /api/tasks/{taskId}/assign', 'PUT /api/tasks/{taskId}/status', 'PUT /api/tasks/{taskId}', 'DELETE /api/tasks/{taskId}']} /></div>
-  </>
-}
-function DemoTaskCard({ task }: { task: typeof demoTasks[number] }) { return <article className="demo-task-card"><div className="demo-task-card-top"><span>{task.id}</span><span className={`priority-tag priority-${task.priority.toLowerCase()}`}>{task.priority}</span></div><b>{task.title}</b><p>{task.description}</p><div className="demo-task-meta"><span>{task.assignee}</span><span>Due {shortDate(task.dueAt)}</span></div></article> }
-
+function MissingInline({ id }: { id: string }) { return <div className="capability-note" id={id}><Sparkles size={15} /><div><b>Remaining backend gaps</b><p>Task workflows, GitHub integrations, blocker lifecycle, and AI blocker insights use live APIs; analytics is derived from live records. Leave management and report export have no backend endpoints in this project.</p></div><Link to="/tasks">View live tasks <ArrowRight size={13} /></Link></div> }
 
 function IntegrationsPage() {
-  const { team } = useApp()
+  const { team, notify } = useApp()
   const teamId = team?.id
+  const members = useLoad<Member[]>(teamId ? `/api/teams/${teamId}/members` : null, [teamId])
+  const [installationId, setInstallationId] = useState('')
+  const [githubRepoId, setGithubRepoId] = useState('')
+  const [mapping, setMapping] = useState({ memberId: '', githubUserId: '', githubUsername: '' })
+  const [savingGithub, setSavingGithub] = useState(false)
 
   const repositories = useLoad<GitHubRepository[]>(
     teamId ? `/api/teams/${teamId}/github/repositories` : null,
@@ -258,6 +275,33 @@ function IntegrationsPage() {
     } catch (error) {
       window.alert(apiMessage(error))
     }
+  }
+
+  async function connectRepository(e: FormEvent) {
+    e.preventDefault()
+    if (!teamId) return
+    setSavingGithub(true)
+    try {
+      await api.post(`/api/teams/${teamId}/github/repositories`, { installationId: Number(installationId), githubRepoId: Number(githubRepoId) })
+      setInstallationId(''); setGithubRepoId(''); notify('GitHub repository connected.'); repositories.reload()
+    } catch (error) { notify(apiMessage(error), 'error') } finally { setSavingGithub(false) }
+  }
+  async function mapGithubMember(e: FormEvent) {
+    e.preventDefault()
+    if (!teamId || !mapping.memberId) return
+    setSavingGithub(true)
+    try {
+      await api.put(`/api/teams/${teamId}/members/${mapping.memberId}/github`, { githubUserId: Number(mapping.githubUserId), githubUsername: mapping.githubUsername })
+      setMapping({ memberId: '', githubUserId: '', githubUsername: '' }); notify('GitHub account mapped to member.'); members.reload()
+    } catch (error) { notify(apiMessage(error), 'error') } finally { setSavingGithub(false) }
+  }
+  async function syncGithub() {
+    if (!teamId) return
+    setSavingGithub(true)
+    try {
+      await Promise.all([api.post(`/api/teams/${teamId}/github/sync`), api.post(`/api/teams/${teamId}/github/pull-requests/sync`)])
+      notify('GitHub activity synced.'); repositories.reload(); activity.reload(); pullRequests.reload(); reviews.reload()
+    } catch (error) { notify(apiMessage(error), 'error') } finally { setSavingGithub(false) }
   }
 
   return (
@@ -349,14 +393,19 @@ function IntegrationsPage() {
             />
           )}
 
-          <button
-            className="button button-light"
-            disabled={!teamId}
-            title="Repository connection form will be added in the next step."
-          >
-            <GitBranch size={14} />
-            Connect repository
-          </button>
+          <form className="feature-form-grid" onSubmit={connectRepository}>
+            <Field label="GitHub App installation ID"><input required type="number" min="1" value={installationId} onChange={(e) => setInstallationId(e.target.value)} /></Field>
+            <Field label="GitHub repository ID"><input required type="number" min="1" value={githubRepoId} onChange={(e) => setGithubRepoId(e.target.value)} /></Field>
+            <button className="button button-light" disabled={!teamId || savingGithub}><GitBranch size={14} /> Connect repository</button>
+          </form>
+          <form className="feature-form-grid" onSubmit={mapGithubMember}>
+            <PanelTitle title="Map a GitHub account" hint="Use the GitHub user ID and username for a team member." />
+            <Field label="Team member"><select required value={mapping.memberId} onChange={(e) => setMapping({ ...mapping, memberId: e.target.value })}><option value="">Select a member</option>{(members.data ?? []).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select></Field>
+            <Field label="GitHub user ID"><input required type="number" min="1" value={mapping.githubUserId} onChange={(e) => setMapping({ ...mapping, githubUserId: e.target.value })} /></Field>
+            <Field label="GitHub username"><input required value={mapping.githubUsername} onChange={(e) => setMapping({ ...mapping, githubUsername: e.target.value })} /></Field>
+            <button className="button button-light" disabled={!teamId || savingGithub}>Save member mapping</button>
+          </form>
+          <button className="button button-light" disabled={!teamId || savingGithub} onClick={() => void syncGithub()}><Activity size={14} /> Sync GitHub activity</button>
         </Panel>
 
         <Panel className="integration-safety">
@@ -620,7 +669,7 @@ function TeamManagement() {
   </>
 }
 function LeaveManagement({ teamName }: { teamName?: string }) {
-  return <><div className="gap-banner"><span><CalendarDays size={18} /></span><div><b>Leave records below are examples for reviewing the proposed feature.</b><p>They are separate from your backend team/member data. Leave actions remain disabled until leave APIs exist.</p></div><DemoBadge /></div><div className="management-grid"><Panel><PanelTitle title="Record approved leave" hint={teamName ? `Preview for ${teamName}` : 'Sample form preview'} /><div className="feature-form-grid"><Field label="Team member"><select disabled defaultValue=""><option value="">Select a sample member</option>{demoMembers.map((member) => <option value={member} key={member}>{member}</option>)}</select></Field><Field label="First day"><input disabled type="date" /></Field><Field label="Last day"><input disabled type="date" /></Field><Field label="Reason (optional)"><input disabled placeholder="Optional note" /></Field><div className="form-actions"><button className="button button-primary" disabled><CalendarDays size={14} /> Save leave · API pending</button></div></div></Panel><Panel><div className="panel-title"><div><h2>Sample leave calendar</h2><small>Fictional examples · not leave records from the backend</small></div><DemoBadge /></div><div className="demo-leave-list">{demoLeave.map((record) => <div className="demo-leave-row" key={record.id}><span className="leave-date-icon"><CalendarDays size={16} /></span><div><b>{record.member}</b><small>{shortDate(record.startDate)}{record.endDate !== record.startDate ? ` – ${shortDate(record.endDate)}` : ''} · {record.note}</small></div><span className={`leave-status leave-${record.status.toLowerCase()}`}>{record.status}</span></div>)}</div></Panel></div><ProposedRoutes title="Backend gap" routes={['No create, view, edit, cancel, or leave-aware reminder/digest endpoints were found. The feature plan does not prescribe route names.']} /></>
+  return <Panel><PanelTitle title="Leave management" hint={teamName ? `For ${teamName}` : 'Select a team'} /><div className="gap-banner"><span><CalendarDays size={18} /></span><div><b>Leave data is not available from the backend yet.</b><p>No leave endpoint exists in the supplied Spring API, so this page shows no sample records and cannot save leave requests.</p></div></div></Panel>
 }
 
 type SlackChannel = { id: string; name: string }
@@ -781,7 +830,7 @@ function SlackSettings() {
   )
 }
 
-function Field({ label, children }: { label: string; children: ReactNode }) { return <label className="field"><span>{label}</span>{children}</label> }
+export function Field({ label, children }: { label: string; children: ReactNode }) { return <label className="field"><span>{label}</span>{children}</label> }
 
 function Standups() {
   const { team, notify } = useApp()
@@ -903,17 +952,10 @@ function MyStandups() {
 }
 
 function BlockerWorkspace() {
-  const { role, team, member } = useApp(); const id = team?.id
-  const url = role === 'lead' ? id ? `/api/teams/${id}/blockers` : null : id && member ? `/api/teams/${id}/members/${member.id}/blockers` : null
-  const { data, loading, error, reload } = useLoad<Blocker[]>(url, [role, id, member?.id]); const members = useLoad<Member[]>(id ? `/api/teams/${id}/members` : null, [id])
-  const [filter, setFilter] = useState('ALL'); const [query, setQuery] = useState('')
-  const list = (data ?? []).filter((b) => (filter === 'ALL' || b.status === filter) && `${b.description} ${members.data?.find((m) => m.id === b.memberId)?.name ?? ''}`.toLowerCase().includes(query.toLowerCase()))
-  return <><PageHeading eyebrow="COLLABORATION" title="Blocker workspace" subtitle={role === 'lead' ? 'A team-wide view of the blockers reported in standups.' : 'Blockers reported by the selected developer.'} right={<button className="button button-light" onClick={reload}><Activity size={15} /> Refresh</button>} /><div className="workspace-intro"><span className="workspace-intro-icon"><ShieldAlert size={20} /></span><div><b>Blocker records from your backend</b><p>This backend tracks blocker descriptions and recurrence. Assignment, AI analysis, comments, progress updates, escalations, and resolution actions are not available in its API.</p></div><span className="read-only-badge">READ ONLY</span></div><BlockerActionsPreview role={role} /><Panel><div className="blocker-toolbar"><div className="filter-chips">{['ALL', 'ACTIVE', 'UNRESOLVED', 'RESOLVED'].map((item) => <button key={item} className={filter === item ? 'chosen' : ''} onClick={() => setFilter(item)}>{item === 'ALL' ? 'All blockers' : statusLabel(item)}</button>)}</div><div className="table-search"><Search size={14} /><input placeholder="Search blockers" value={query} onChange={(e) => setQuery(e.target.value)} /></div></div>{loading ? <Loading /> : error ? <ErrorCard text={error} retry={reload} /> : <BlockerList items={list} members={members.data ?? []} />}</Panel></>
+  const { role, team, member, email, notify } = useApp(); const id = team?.id
+  void id
+  return <BlockerLifecycleWorkspace role={role} team={team} member={member} email={email} notify={notify} />
 }
-function BlockerActionsPreview({ role }: { role: Role | null }) {
-  return <><Panel className="blocker-actions-preview"><div className="blocker-actions-heading"><div><h2>{role === 'lead' ? 'Assignment & resolution controls' : 'Work on an assigned blocker'}</h2><small>Planned workflow preview · actions are disabled until blocker APIs exist</small></div><ApiPending>Blocker APIs</ApiPending></div><div className="feature-form-grid blocker-fields"><Field label={role === 'lead' ? 'Assign to developer' : 'Status'}><select disabled defaultValue=""><option value="">{role === 'lead' ? 'Choose an owner' : 'Choose status'}</option></select></Field><Field label="Due date"><input disabled type="date" /></Field>{role === 'lead' ? <Field label="Priority"><select disabled defaultValue=""><option value="">Choose priority</option></select></Field> : <Field label="Resolution details"><input disabled placeholder="Describe the resolution" /></Field>}<div className="form-actions"><button className="button button-light" disabled><MessageSquareText size={14} /> Add comment · API pending</button><button className="button button-primary" disabled>{role === 'lead' ? 'Assign blocker' : 'Update blocker'} · API pending</button></div></div><div className="planned-route-line">Proposed routes: <code>PUT /api/teams/{'{teamId}'}/blockers/{'{blockerId}'}/assign</code><code>PUT /api/teams/{'{teamId}'}/blockers/{'{blockerId}'}/status</code><code>POST /api/teams/{'{teamId}'}/blockers/{'{blockerId}'}/comments</code><code>GET /api/teams/{'{teamId}'}/blockers/{'{blockerId}'}/history</code></div></Panel><DemoBlockerPanel role={role} /></>
-}
-function DemoBlockerPanel({ role }: { role: Role | null }) { const records = role === 'developer' ? demoBlockers.filter((blocker) => blocker.assignedTo === 'Alex Chen') : demoBlockers; return <Panel className="demo-blocker-panel"><div className="panel-title"><div><h2>Sample blocker assignments</h2><small>Separate demo records · not mixed with live blocker responses</small></div><DemoBadge /></div><div className="demo-blocker-list">{records.map((blocker) => <div className="demo-blocker-row" key={blocker.id}><span className="blocker-symbol"><ShieldAlert size={16} /></span><div className="demo-blocker-body"><div className="blocker-title-row"><b>{blocker.title}</b><StatusPill status={blocker.status} /></div><small>{blocker.description}</small><div className="demo-task-meta"><span>Reported by {blocker.reportedBy}</span><span>Assigned to {blocker.assignedTo}</span><span>{blocker.updates} sample updates</span><span>Due {shortDate(blocker.dueAt)}</span></div></div></div>)}</div></Panel> }
 function MyBlockers() {
   const { team, member } = useApp(); const { data, loading, error, reload } = useLoad<Blocker[]>(team && member ? `/api/teams/${team.id}/members/${member.id}/blockers` : null, [team?.id, member?.id])
   return <><PageHeading eyebrow="YOUR REPORTED BLOCKERS" title="My blockers" subtitle="Blockers found in your standup submissions." right={<button className="button button-light" onClick={reload}><Activity size={15} /> Refresh</button>} /><Panel><div className="read-only-bar"><ShieldAlert size={16} /><span>These records are managed by the backend when standups are submitted. This API does not support editing or resolving them.</span></div>{loading ? <Loading /> : error ? <ErrorCard text={error} retry={reload} /> : <BlockerList items={data ?? []} members={member ? [member] : []} />}</Panel></>
@@ -924,15 +966,20 @@ function BlockerList({ items, members, compact = false }: { items: Blocker[]; me
 }
 
 function Analytics() {
-  const { team } = useApp(); const tid = team?.id; const blockers = useLoad<Blocker[]>(tid ? `/api/teams/${tid}/blockers` : null, [tid]); const members = useLoad<Member[]>(tid ? `/api/teams/${tid}/members` : null, [tid])
+  const { team } = useApp(); const tid = team?.id; const blockers = useLoad<Blocker[]>(tid ? `/api/teams/${tid}/blockers` : null, [tid]); const members = useLoad<Member[]>(tid ? `/api/teams/${tid}/members` : null, [tid]); const tasks = useLoad<Task[]>(tid ? `/api/teams/${tid}/tasks` : null, [tid])
   const [from, setFrom] = useState(() => { const d = new Date(); d.setDate(d.getDate() - 13); return d.toISOString().slice(0, 10) }); const [to, setTo] = useState(today())
   const standups = useLoad<Standup[]>(tid ? `/api/teams/${tid}/standups?from=${from}&to=${to}` : null, [tid, from, to])
   const chart = useMemo(() => { const grouped = new Map<string, { day: string; onTime: number; late: number }>(); for (const item of standups.data ?? []) { const day = grouped.get(item.standupDate) ?? { day: item.standupDate.slice(5), onTime: 0, late: 0 }; item.status === 'ON_TIME' ? day.onTime++ : day.late++; grouped.set(item.standupDate, day) }; return [...grouped.values()] }, [standups.data])
-  return <><PageHeading eyebrow="LIVE REPORTING" title="Analytics" subtitle="A view built from the standup and blocker records this backend actually provides." right={<div className="date-range"><input aria-label="From date" type="date" value={from} onChange={(e) => setFrom(e.target.value)} /><span>to</span><input aria-label="To date" type="date" value={to} onChange={(e) => setTo(e.target.value)} /></div>} />
-    <div className="metric-grid"><Metric label="Team members" value={members.loading ? '…' : members.data?.length ?? 0} detail="Current members" icon={<Users size={18} />} /><Metric label="Standups in period" value={standups.loading ? '…' : standups.data?.length ?? 0} detail={`${shortDate(from)} – ${shortDate(to)}`} icon={<FileText size={18} />} tone="blue" /><Metric label="Blockers in records" value={blockers.loading ? '…' : blockers.data?.length ?? 0} detail="Current blocker data" icon={<ShieldAlert size={18} />} tone="amber" /><Metric label="Task completion" value={null} detail="No task analytics API" icon={<Boxes size={18} />} tone="green" /></div>
-    <Panel className="analytics-panel"><PanelTitle title="Standup submissions" hint="Count of actual submissions by reported status and date" />{standups.loading ? <Loading /> : standups.error ? <ErrorCard text={standups.error} retry={standups.reload} /> : chart.length ? <div className="large-chart"><ResponsiveContainer width="100%" height={285}><AreaChart data={chart} margin={{ left: -20, right: 10, top: 15 }}><defs><linearGradient id="on-time-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#46b990" stopOpacity={0.2} /><stop offset="95%" stopColor="#46b990" stopOpacity={0} /></linearGradient></defs><CartesianGrid vertical={false} stroke="#edf0f5" /><XAxis dataKey="day" axisLine={false} tickLine={false} tick={{ fill: '#858ca0', fontSize: 11 }} /><YAxis allowDecimals={false} axisLine={false} tickLine={false} tick={{ fill: '#858ca0', fontSize: 11 }} /><Tooltip /><Area type="monotone" dataKey="onTime" name="On time" stroke="#46b990" strokeWidth={2.5} fill="url(#on-time-fill)" /><Area type="monotone" dataKey="late" name="Late" stroke="#f1a34f" strokeWidth={2.5} fill="transparent" /></AreaChart></ResponsiveContainer><div className="chart-legend"><span><i className="legend-green" />On time</span><span><i className="legend-amber" />Late</span></div></div> : <EmptyState title="No standup data in this period" text="Choose another date range or check back after the team submits updates." />}</Panel><ReportPlan /><MissingInline id="backend-gaps" /></>
+  const completedTasks = (tasks.data ?? []).filter((task) => task.status === 'COMPLETED').length
+  const completion = tasks.data?.length ? `${Math.round(completedTasks / tasks.data.length * 100)}%` : '—'
+  return <><PageHeading eyebrow="LIVE REPORTING" title="Analytics" subtitle="Standup, blocker, and task summaries from current backend records." right={<div className="date-range"><input aria-label="From date" type="date" value={from} onChange={(e) => setFrom(e.target.value)} /><span>to</span><input aria-label="To date" type="date" value={to} onChange={(e) => setTo(e.target.value)} /></div>} />
+    <div className="metric-grid"><Metric label="Team members" value={members.loading ? '…' : members.data?.length ?? 0} detail="Current members" icon={<Users size={18} />} /><Metric label="Standups in period" value={standups.loading ? '…' : standups.data?.length ?? 0} detail={`${shortDate(from)} – ${shortDate(to)}`} icon={<FileText size={18} />} tone="blue" /><Metric label="Blockers in records" value={blockers.loading ? '…' : blockers.data?.length ?? 0} detail="Current blocker data" icon={<ShieldAlert size={18} />} tone="amber" /><Metric label="Task completion" value={tasks.loading ? '…' : completion} detail={`${completedTasks} of ${tasks.data?.length ?? 0} live tasks complete`} icon={<Boxes size={18} />} tone="green" /></div>
+    <Panel className="analytics-panel"><PanelTitle title="Standup submissions" hint="Count of actual submissions by reported status and date" />{standups.loading ? <Loading /> : standups.error ? <ErrorCard text={standups.error} retry={standups.reload} /> : chart.length ? <div className="large-chart"><ResponsiveContainer width="100%" height={285}><AreaChart data={chart} margin={{ left: -20, right: 10, top: 15 }}><defs><linearGradient id="on-time-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#46b990" stopOpacity={0.2} /><stop offset="95%" stopColor="#46b990" stopOpacity={0} /></linearGradient></defs><CartesianGrid vertical={false} stroke="#edf0f5" /><XAxis dataKey="day" axisLine={false} tickLine={false} tick={{ fill: '#858ca0', fontSize: 11 }} /><YAxis allowDecimals={false} axisLine={false} tickLine={false} tick={{ fill: '#858ca0', fontSize: 11 }} /><Tooltip /><Area type="monotone" dataKey="onTime" name="On time" stroke="#46b990" strokeWidth={2.5} fill="url(#on-time-fill)" /><Area type="monotone" dataKey="late" name="Late" stroke="#f1a34f" strokeWidth={2.5} fill="transparent" /></AreaChart></ResponsiveContainer><div className="chart-legend"><span><i className="legend-green" />On time</span><span><i className="legend-amber" />Late</span></div></div> : <EmptyState title="No standup data in this period" text="Choose another date range or check back after the team submits updates." />}</Panel><TaskReport tasks={tasks.data ?? []} loading={tasks.loading} error={tasks.error} retry={tasks.reload} /><MissingInline id="backend-gaps" /></>
 }
 
-function ReportPlan() {
-  return <Panel className="report-plan"><div className="blocker-actions-heading"><div><h2>Expanded team reports</h2><small>Proposed report features · no report API is available</small></div><DemoBadge /></div><div className="demo-report-banner"><div><strong>{demoReport.participationRate}%</strong><small>sample participation</small></div><div><strong>{demoReport.submissions}</strong><small>sample submissions</small></div><div><strong>{demoReport.onTime}</strong><small>sample on time</small></div><div><strong>{demoReport.late}</strong><small>sample late</small></div><div><strong>{demoReport.missing}</strong><small>sample missing</small></div><div className="sample-period">{demoReport.period}<small>Fictional reporting period</small></div></div><div className="demo-report-lower"><div className="demo-task-distribution"><b>Sample task status distribution</b>{Object.entries(demoReport.tasks).map(([state, count]) => <div className="distribution-row" key={state}><span>{statusLabel(state)}</span><div><i style={{ width: `${Math.round(count / Math.max(...Object.values(demoReport.tasks)) * 100)}%` }} /></div><strong>{count}</strong></div>)}</div><div className="report-capabilities"><div><b>Team work summaries</b><small>Yesterday / today updates by period</small></div><div><b>Blocker trends</b><small>{demoReport.blockers.active} active · {demoReport.blockers.recurring} recurring · {demoReport.blockers.resolved} resolved (sample)</small></div><div><b>Period comparisons</b><small>{demoReport.previousParticipationRate}% sample previous period participation</small></div><div><b>Export</b><small>PDF and CSV report output</small></div></div></div><div className="report-foot"><span>Live charts above use only actual standup and blocker API responses. Sample figures here are isolated demo data.</span><button className="button button-light button-sm" disabled><FileDown size={14} /> Export · API pending</button></div></Panel>
+function TaskReport({ tasks, loading, error, retry }: { tasks: Task[]; loading: boolean; error: string | null; retry: () => void }) {
+  const statuses: Task['status'][] = ['TODO', 'IN_PROGRESS', 'BLOCKED', 'COMPLETED']
+  return <Panel className="report-plan"><PanelTitle title="Task status distribution" hint="Counts calculated from live team task records" />{loading ? <Loading /> : error ? <ErrorCard text={error} retry={retry} /> : tasks.length ? <div className="demo-task-distribution">{statuses.map((status) => { const count = tasks.filter((task) => task.status === status).length; return <div className="distribution-row" key={status}><span>{statusLabel(status)}</span><div><i style={{ width: `${Math.round(count / tasks.length * 100)}%` }} /></div><strong>{count}</strong></div> })}</div> : <EmptyState icon={<Boxes size={20} />} title="No tasks to summarize" text="Task analytics will appear after tasks are created." />}</Panel>
 }
+
+

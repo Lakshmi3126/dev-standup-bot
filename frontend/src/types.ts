@@ -135,3 +135,15 @@ export type GitHubClaimVerification = {
     prNumber: number
   }[]
 }
+export type Leave = {
+  id: number
+  memberId: number
+  startDate: string
+  endDate: string
+  cancelled: boolean
+}
+
+export type LeavePayload = {
+  startDate: string
+  endDate: string
+}

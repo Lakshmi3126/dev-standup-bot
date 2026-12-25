@@ -774,7 +774,7 @@ function LeaveManagement() {
       />
 
       {!team ? (
-        <EmptyState title="Select a team to manage leave requests." />
+        <EmptyState title="Select a team to manage leave requests." text="Choose a team from the sidebar to view and manage leave requests."/>
       ) : (
         <div className="form-stack">
           <div className="field">
@@ -798,7 +798,7 @@ function LeaveManagement() {
           </div>
 
           {membersLoading && <Loading />}
-          {membersError && <ErrorCard message={membersError} />}
+          {membersError && <ErrorCard text={membersError} />}
 
           {memberId && (
             <>
@@ -859,12 +859,12 @@ function LeaveManagement() {
               <h3>Leave history</h3>
 
               {leavesLoading && <Loading />}
-              {leavesError && <ErrorCard message={leavesError} />}
+              {leavesError && <ErrorCard text={leavesError} />}
 
               {!leavesLoading && !leavesError && (
                 <>
                   {!leaves?.length ? (
-                    <EmptyState title="No leave records found for this member." />
+                    <EmptyState title="No leave records found for this member." text="There are no leave requests recorded for this team member."/>
                   ) : (
                     <div className="history-list">
                       {leaves.map((leave) => (

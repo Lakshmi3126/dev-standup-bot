@@ -4,6 +4,10 @@ package com.example.standupbot.intelligence;
 import com.example.standupbot.entity.*;
 import com.example.standupbot.exception.ResourceNotFoundException;
 import com.example.standupbot.exception.ValidationException;
+import com.example.standupbot.intelligence.IntelligenceDtos.AnalysisResponse;
+import com.example.standupbot.intelligence.IntelligenceDtos.DeveloperRecommendation;
+import com.example.standupbot.intelligence.IntelligenceDtos.EscalationRecommendation;
+import com.example.standupbot.intelligence.IntelligenceDtos.SimilarBlocker;
 import com.example.standupbot.repository.*;
 
 import org.springframework.stereotype.Service;
@@ -277,26 +281,9 @@ public class BlockerIntelligenceService {
                 .collect(Collectors.toSet());
     }
 
-    private boolean skillsMatch(
-            String required,
-            String actual) {
-
-        if (required.equals(actual)) {
-            return true;
-        }
-
-        if (isDatabaseSkill(required)
-                && isDatabaseSkill(actual)) {
-            return true;
-        }
-
-        if (isBackendSkill(required)
-                && isBackendSkill(actual)) {
-            return true;
-        }
-
-        return false;
-    }
+    private boolean skillsMatch(String required, String actual) {
+    return required.equals(actual);
+}
 
     private boolean isDatabaseSkill(String skill) {
 

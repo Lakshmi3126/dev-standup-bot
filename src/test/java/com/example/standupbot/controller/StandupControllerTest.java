@@ -3,6 +3,7 @@ package com.example.standupbot.controller;
 import com.example.standupbot.dto.StandupResponse;
 import com.example.standupbot.dto.SubmitStandupRequest;
 import com.example.standupbot.entity.Standup;
+import com.example.standupbot.service.JwtService;
 import com.example.standupbot.service.StandupService;
 
 import java.time.Instant;
@@ -17,6 +18,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.mockito.ArgumentMatchers.any;
@@ -28,6 +30,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import com.example.standupbot.service.CustomUserDetailsService;
 
 @WebMvcTest(StandupController.class)
 class StandupControllerTest {
@@ -37,6 +40,12 @@ class StandupControllerTest {
 
     @Autowired
     private StandupService standupService;
+
+    @MockitoBean
+    private JwtService jwtService;
+
+    @MockitoBean
+private CustomUserDetailsService userDetailsService;
 
     @TestConfiguration
     static class TestConfig {

@@ -1072,7 +1072,7 @@ function SlackSettings() {
 
 export function Field({ label, children }: { label: string; children: ReactNode }) { return <label className="field"><span>{label}</span>{children}</label> }
 
-s() {
+function Standups() {
   const { team, notify } = useApp()
 
   const [verifications, setVerifications] = useState<Record<number, GitHubClaimVerification>>({})
@@ -1109,7 +1109,7 @@ s() {
       <th>Claim verification</th></tr></thead><tbody>{results.map((item) => {
         const person = members.data?.find((m) => m.id === item.memberId); return <tr key={item.id}><td><span className="table-person"><span className="mini-avatar av-1">{person?.name.slice(0, 1) ?? 'D'}</span><b>{person?.name ?? `Member #${item.memberId}`}</b></span></td><td>{shortDate(item.standupDate)}</td><td className="cell-copy">{item.yesterday}</td><td className="cell-copy">{item.today}</td><td className="cell-copy">{item.blockers || <span className="muted">None reported</span>}</td><td><StatusPill status={item.status} /></td><td>
           <button
-            clasfunction StandupsName="button button-light button-sm"
+          className="button button-light button-sm"          
             type="button"
             disabled={verifyingId === item.id}
             onClick={() => verifyClaim(item.id)}

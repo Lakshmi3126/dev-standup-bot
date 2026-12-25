@@ -666,8 +666,249 @@ function TeamManagement() {
       : <div className="management-grid"><Panel><PanelTitle title={editMember ? 'Edit team member' : 'Add a developer'} hint={team ? `Adding to ${team.name}` : 'Select a team from the sidebar first.'} /><form className="form-stack" onSubmit={submitMember}><Field label="Full name"><input required value={memberForm.name} onChange={(e) => setMemberForm({ ...memberForm, name: e.target.value })} placeholder="Alex Morgan" /></Field><Field label="Email address"><input required type="email" value={memberForm.email} onChange={(e) => setMemberForm({ ...memberForm, email: e.target.value })} placeholder="alex@company.com" /></Field><Field label="Slack user ID (optional)"><input value={memberForm.slackUserId ?? ''} onChange={(e) => setMemberForm({ ...memberForm, slackUserId: e.target.value })} placeholder="U012ABC34" /></Field><Field label="Technical skills (comma-separated)"><input value={(memberForm.skills ?? []).join(', ')} onChange={(e) => setMemberForm({ ...memberForm, skills: e.target.value.split(',').map((skill) => skill.trim()).filter(Boolean) })} placeholder="Java, Spring Boot, SQL" /></Field><div className="role-support-note"><ShieldAlert size={15} /><span>The backend has no role field or role-management API. Team members are not assigned a Lead or Developer role here.</span></div><div className="form-actions">{editMember && <button type="button" className="button button-light" onClick={() => { setEditMember(null); setMemberForm({ name: '', email: '', slackUserId: '', skills: [] }) }}>Cancel</button>}<button disabled={loading || !team} className="button button-primary">{loading ? <LoaderCircle size={15} className="spin" /> : <Plus size={15} />}{editMember ? 'Save changes' : 'Add developer'}</button></div></form></Panel><Panel className="list-panel"><PanelTitle title={team ? `${team.name} members` : 'Team members'} hint={team ? `${members.length} people` : 'Select a team first'} />{membersLoading ? <Loading /> : members.map((item, i) => <div className="member-row" key={item.id}><span className={`mini-avatar av-${i % 5}`}>{item.name.slice(0, 1)}</span><div className="member-row-info"><b>{item.name}</b><small>{item.email}</small><small>{item.skills?.length ? `Skills: ${item.skills.join(', ')}` : 'No skills added'}</small></div><button className="plain-action" title="Edit member" onClick={() => startEditMember(item)}><Settings2 size={15} /></button><button className="plain-action danger" title="Remove member" onClick={() => deleteMember(item)}><X size={15} /></button></div>)}{!membersLoading && !members.length && <EmptyState title="No team members yet" text="Add developers using the form." />}</Panel></div>}
   </>
 }
+
 function LeaveManagement({ teamName }: { teamName?: string }) {
   return <Panel><PanelTitle title="Leave management" hint={teamName ? `For ${teamName}` : 'Select a team'} /><div className="gap-banner"><span><CalendarDays size={18} /></span><div><b>Leave data is not available from the backend yet.</b><p>No leave endpoint exists in the supplied Spring API, so this page shows no sample records and cannot save leave requests.</p></div></div></Panel>
+
+function LeaveManagement() {
+  const { team, notify } = useApp()
+
+  const [selectedMemberId, setSelectedMemberId] = useState('')
+  const [editingLeave, setEditingLeave] = useState<Leave | null>(null)
+  const [form, setForm] = useState<LeavePayload>({
+    startDate: '',
+    endDate: '',
+  })
+
+  const membersUrl = team ? `/api/teams/${team.id}/members` : null
+
+  const {
+    data: members,
+    loading: membersLoading,
+    error: membersError,
+  } = useLoad<Member[]>(membersUrl, [team?.id])
+
+  const memberId = selectedMemberId ? Number(selectedMemberId) : null
+
+  const leavesUrl =
+    team && memberId
+      ? `/api/teams/${team.id}/members/${memberId}/leaves`
+      : null
+
+  const {
+    data: leaves,
+    loading: leavesLoading,
+    error: leavesError,
+    reload: reloadLeaves,
+  } = useLoad<Leave[]>(leavesUrl, [team?.id, memberId])
+
+  useEffect(() => {
+    setSelectedMemberId('')
+    setEditingLeave(null)
+    setForm({ startDate: '', endDate: '' })
+  }, [team?.id])
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+
+    if (!team || !memberId) return
+
+    try {
+      const url = `/api/teams/${team.id}/members/${memberId}/leaves`
+
+      if (editingLeave) {
+        await api.put<Leave>(`${url}/${editingLeave.id}`, form)
+        notify('Leave updated successfully.', 'success')
+      } else {
+        await api.post<Leave>(url, form)
+        notify('Leave request added successfully.', 'success')
+      }
+
+      setForm({ startDate: '', endDate: '' })
+      setEditingLeave(null)
+      reloadLeaves()
+    } catch (error) {
+      notify(apiMessage(error), 'error')
+    }
+  }
+
+  function startEditing(leave: Leave) {
+    setEditingLeave(leave)
+    setForm({
+      startDate: leave.startDate,
+      endDate: leave.endDate,
+    })
+  }
+
+  async function cancelLeave(leave: Leave) {
+    if (!team || !memberId) return
+
+    if (!window.confirm('Are you sure you want to cancel this leave?')) {
+      return
+    }
+
+    try {
+      await api.delete(
+        `/api/teams/${team.id}/members/${memberId}/leaves/${leave.id}`,
+      )
+
+      notify('Leave cancelled successfully.', 'success')
+
+      if (editingLeave?.id === leave.id) {
+        setEditingLeave(null)
+        setForm({ startDate: '', endDate: '' })
+      }
+
+      reloadLeaves()
+    } catch (error) {
+      notify(apiMessage(error), 'error')
+    }
+  }
+
+  return (
+    <Panel>
+      <PanelTitle
+        title="Leave management"
+        hint={team ? `For ${team.name}` : 'Select a team'}
+      />
+
+      {!team ? (
+        <EmptyState title="Select a team to manage leave requests." text="Choose a team from the sidebar to view and manage leave requests."/>
+      ) : (
+        <div className="form-stack">
+          <div className="field">
+            <label htmlFor="leave-member">Select team member</label>
+            <select
+              id="leave-member"
+              value={selectedMemberId}
+              onChange={(event) => {
+                setSelectedMemberId(event.target.value)
+                setEditingLeave(null)
+                setForm({ startDate: '', endDate: '' })
+              }}
+            >
+              <option value="">Choose a member</option>
+              {(members ?? []).map((member) => (
+                <option key={member.id} value={member.id}>
+                  {member.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {membersLoading && <Loading />}
+          {membersError && <ErrorCard text={membersError} />}
+
+          {memberId && (
+            <>
+              <div className="divider" />
+
+              <h3>{editingLeave ? 'Edit leave request' : 'Add leave request'}</h3>
+
+              <form onSubmit={handleSubmit} className="form-stack">
+                <div className="field">
+                  <label htmlFor="leave-start">Start date</label>
+                  <input
+                    id="leave-start"
+                    type="date"
+                    required
+                    value={form.startDate}
+                    onChange={(event) =>
+                      setForm({ ...form, startDate: event.target.value })
+                    }
+                  />
+                </div>
+
+                <div className="field">
+                  <label htmlFor="leave-end">End date</label>
+                  <input
+                    id="leave-end"
+                    type="date"
+                    required
+                    min={form.startDate || undefined}
+                    value={form.endDate}
+                    onChange={(event) =>
+                      setForm({ ...form, endDate: event.target.value })
+                    }
+                  />
+                </div>
+
+                <div className="row">
+                  <button type="submit" className="button button-primary">
+                    {editingLeave ? 'Update leave' : 'Add leave'}
+                  </button>
+
+                  {editingLeave && (
+                    <button
+                      type="button"
+                      className="button button-light"
+                      onClick={() => {
+                        setEditingLeave(null)
+                        setForm({ startDate: '', endDate: '' })
+                      }}
+                    >
+                      Cancel editing
+                    </button>
+                  )}
+                </div>
+              </form>
+
+              <div className="divider" />
+
+              <h3>Leave history</h3>
+
+              {leavesLoading && <Loading />}
+              {leavesError && <ErrorCard text={leavesError} />}
+
+              {!leavesLoading && !leavesError && (
+                <>
+                  {!leaves?.length ? (
+                    <EmptyState title="No leave records found for this member." text="There are no leave requests recorded for this team member."/>
+                  ) : (
+                    <div className="history-list">
+                      {leaves.map((leave) => (
+                        <div className="history-item" key={leave.id}>
+                          <div>
+                            <b>
+                              {leave.startDate} – {leave.endDate}
+                            </b>
+                            <p>
+                              Status: {leave.cancelled ? 'Cancelled' : 'Active'}
+                            </p>
+                          </div>
+
+                          {!leave.cancelled && (
+                            <div className="row">
+                              <button
+                                type="button"
+                                className="button button-light"
+                                onClick={() => startEditing(leave)}
+                              >
+                                Edit
+                              </button>
+
+                              <button
+                                type="button"
+                                className="button button-light"
+                                onClick={() => cancelLeave(leave)}
+                              >
+                                Cancel leave
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </>
+              )}
+            </>
+          )}
+        </div>
+      )}
+    </Panel>
+  )
+
 }
 
 type SlackChannel = { id: string; name: string }
@@ -867,7 +1108,10 @@ function Standups() {
       <th>Claim verification</th></tr></thead><tbody>{results.map((item) => {
         const person = members.data?.find((m) => m.id === item.memberId); return <tr key={item.id}><td><span className="table-person"><span className="mini-avatar av-1">{person?.name.slice(0, 1) ?? 'D'}</span><b>{person?.name ?? `Member #${item.memberId}`}</b></span></td><td>{shortDate(item.standupDate)}</td><td className="cell-copy">{item.yesterday}</td><td className="cell-copy">{item.today}</td><td className="cell-copy">{item.blockers || <span className="muted">None reported</span>}</td><td><StatusPill status={item.status} /></td><td>
           <button
+
             className="button button-light button-sm"
+
+          className="button button-light button-sm"          
             type="button"
             disabled={verifyingId === item.id}
             onClick={() => verifyClaim(item.id)}

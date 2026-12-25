@@ -5,6 +5,8 @@ import com.example.standupbot.entity.Leave;
 import com.example.standupbot.entity.Member;
 import com.example.standupbot.entity.Team;
 import com.example.standupbot.service.LeaveService;
+import com.example.standupbot.service.CustomUserDetailsService;
+import com.example.standupbot.service.JwtService;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -46,6 +48,14 @@ class LeaveControllerTest {
         @Bean
         LeaveService leaveService() {
             return Mockito.mock(LeaveService.class);
+        }
+        @Bean
+        JwtService jwtService() {
+                return Mockito.mock(JwtService.class);
+        }
+        @Bean
+        CustomUserDetailsService customUserDetailsService(){
+                return Mockito.mock(CustomUserDetailsService.class);
         }
     }
 

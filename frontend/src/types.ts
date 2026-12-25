@@ -1,5 +1,5 @@
 export type Team = { id: number; name: string; timezone: string; deadline: string }
-export type Member = { id: number; teamId: number; name: string; email: string; slackUserId?: string | null }
+export type Member = { id: number; teamId: number; name: string; email: string; slackUserId?: string | null; skills?: string[] }
 export type Standup = {
   id: number; teamId: number; memberId: number; standupDate: string; yesterday: string
   today: string; blockers?: string | null; submittedAt: string; status: 'ON_TIME' | 'LATE' | string
@@ -28,7 +28,7 @@ export type BlockerLifecycle = {
 export type BlockerComment = { id: number; blockerId: number; authorMemberId: number; text: string; createdAt: string }
 export type BlockerHistory = { id: number; eventType: string; actorMemberId: number; previousValue: string | null; newValue: string | null; occurredAt: string }
 export type TeamPayload = { name: string; timezone: string; deadline: string }
-export type MemberPayload = { name: string; email: string; slackUserId?: string }
+export type MemberPayload = { name: string; email: string; slackUserId?: string; skills?: string[] }
 export type Task = {
   id: number; teamId: number; assignedMemberId: number; assignedMemberName: string
   title: string; description: string | null; priority: 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT'
@@ -134,16 +134,4 @@ export type GitHubClaimVerification = {
     reviewUrl: string
     prNumber: number
   }[]
-}
-export type Leave = {
-  id: number
-  memberId: number
-  startDate: string
-  endDate: string
-  cancelled: boolean
-}
-
-export type LeavePayload = {
-  startDate: string
-  endDate: string
 }

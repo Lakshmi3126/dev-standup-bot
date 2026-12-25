@@ -1,5 +1,7 @@
 package com.example.standupbot.dto;
 
+import com.example.standupbot.entity.UserRole;
+
 import java.util.List;
 
 public class MemberResponse {
@@ -8,9 +10,16 @@ public class MemberResponse {
     private Long teamId;
     private String name;
     private String email;
+    private UserRole role;
     private String slackUserId;
     private List<String> skills;
+    public UserRole getRole() {
+        return role;
+    }
 
+    public void setRole(UserRole role) {
+        this.role = role;
+    }
     public Long getId() {
         return id;
     }

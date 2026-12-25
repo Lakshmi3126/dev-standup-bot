@@ -39,6 +39,16 @@ public class Member {
     }
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
+    @Enumerated(EnumType.STRING)
+    @Column(name = "role", nullable = false)
+    private UserRole role = UserRole.EMPLOYEE;
+    public UserRole getRole() {
+        return role;
+    }
+
+    public void setRole(UserRole role) {
+        this.role = role;
+    }
 
     @Column(name = "github_user_id")
     private Long githubUserId;

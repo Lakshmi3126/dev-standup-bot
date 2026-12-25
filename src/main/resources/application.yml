@@ -32,8 +32,12 @@ gemini:
   api-key: ${GEMINI_API_KEY}
   model: ${GEMINI_MODEL:gemini-3.8-flash}
   connect-timeout: ${GEMINI_CONNECT_TIMEOUT:5s}
-  read-timeout: ${GEMINI_READ_TIMEOUT:30s}
+  read-timeout: ${GEMINI_READ_TIMEOUT:90s}
 
+github:
+  app:
+    id: ${GITHUB_APP_ID}
+    private-key-path: ${GITHUB_APP_PRIVATE_KEY_PATH}
 
 jwt.secret: ${JWT_SECRET}
 jwt.expiration: 8640000

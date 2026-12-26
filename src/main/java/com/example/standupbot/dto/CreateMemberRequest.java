@@ -1,5 +1,5 @@
 package com.example.standupbot.dto;
-
+import com.example.standupbot.entity.UserRole;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -16,7 +16,14 @@ public class CreateMemberRequest {
     private String email;
 
     private String slackUserId;
+    private UserRole role = UserRole.EMPLOYEE;
+    public UserRole getRole() {
+        return role;
+    }
 
+    public void setRole(UserRole role) {
+        this.role = role;
+    }
     @Size(max = 30, message = "A member can have at most 30 skills")
     private List<
             @NotBlank(message = "Skill cannot be empty")

@@ -43,9 +43,16 @@ public class GeminiBlockerAnalysisProvider implements BlockerAnalysisProvider {
             throw new GeminiConfigurationException("Gemini rejected the request (HTTP " + e.getStatusCode().value() + ")", e);
         } catch (ResourceAccessException e) {
             throw new GeminiFallbackException("Gemini request timed out or could not reach the service", e);
+
         } catch (RestClientException e) {
-            throw new GeminiFallbackException("Gemini request failed", e);
+            throw new GeminiFallbackException(
+                    "Gemini request failed: "
+                            + e.getClass().getSimpleName()
+                            + " - " + e.getMessage(),
+                    e
+            );
         }
+
         return parse(responseBody);
     }
 

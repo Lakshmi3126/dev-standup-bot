@@ -81,7 +81,11 @@ export default function BlockerLifecycleWorkspace({ role, team, member, email, n
   async function analyzeBlocker() {
     if (!selected) return
     setAiLoading(true); setAiError('')
-    try { const { data } = await api.post<Analysis>(`/api/blockers/${selected.id}/analyze`); setAnalysis(data); await loadAi(selected.id); notify('Blocker analysis refreshed.') }
+    try { const { data } = await api.post<Analysis>(
+        `/api/blockers/${selected.id}/analyze`,
+        {},
+        { timeout: 120000 }
+      ); setAnalysis(data); await loadAi(selected.id); notify('Blocker analysis refreshed.') }
     catch (error) { setAiError(apiMessage(error)) } finally { setAiLoading(false) }
   }
   useEffect(() => { if (selectedId) { void loadDetail(selectedId); void loadAi(selectedId) } else { setHistory([]); setComments([]); setAnalysis(null); setRecommendations([]); setSimilar([]); setTroubleshooting(null) } }, [selectedId, teamId])
@@ -113,7 +117,7 @@ export default function BlockerLifecycleWorkspace({ role, team, member, email, n
       {lifecycle?.assignedMemberId === member?.id && <form className="lifecycle-action-form" onSubmit={addComment}><h3>Add comment</h3><label>Comment<textarea required maxLength={10000} rows={2} value={commentText} onChange={(e) => setCommentText(e.target.value)} /></label><button className="button button-light" disabled={busy || !actorId}>Add comment</button></form>}
       <div className="lifecycle-action-form"><div className="panel-title"><div><h3>AI blocker insights</h3><small>Analysis and recommendations returned by the backend</small></div><button className="button button-light button-sm" disabled={aiLoading} onClick={() => void analyzeBlocker()}>{aiLoading ? 'Analyzing…' : 'Analyze blocker'}</button></div>
         {aiError && <p className="api-gap-note">{aiError}</p>}
-        {analysis && <div className="backend-note"><span><b>{label(analysis.category)} · {analysis.severity}</b> — {analysis.explanation}</span></div>}
+        {analysis && <div className="backend-note"><span><b>{label(analysis.category)} · {analysis.severity}</b> — {analysis.explanation}<small>Source: {analysis.provider?.toLowerCase().includes('gemini') ? 'Gemini AI' : 'keyword-rule fallback (not AI-generated)'}</small></span></div>}
         {troubleshooting && <><h4>Troubleshooting</h4><p>{troubleshooting.explanation}</p>{troubleshooting.debuggingSteps?.length > 0 && <ol>{troubleshooting.debuggingSteps.map((step, i) => <li key={i}>{step}</li>)}</ol>}</>}
         <h4>Suggested assignees</h4>{recommendations.length ? recommendations.map((item) => <article className="lifecycle-comment" key={item.memberId}><b>{item.name} · {Math.round(item.skillMatchScore)}% match</b><small>{item.openBlockerCount ?? 0} open blockers</small><p>{item.explanation}</p>{admin && <button className="button button-light button-sm" onClick={() => setAssigneeId(String(item.memberId))}>Select for assignment</button>}</article>) : <p className="lifecycle-muted">No developer recommendations returned.</p>}
         <h4>Similar blockers</h4>{similar.length ? similar.map((item) => <p key={item.blockerId}>#{item.blockerId} · {item.description} · {Math.round(item.similarityScore * 100)}% similar</p>) : <p className="lifecycle-muted">No similar blockers returned.</p>}
@@ -121,4 +125,3 @@ export default function BlockerLifecycleWorkspace({ role, team, member, email, n
       <div className="lifecycle-timeline"><h3>Comments</h3>{comments.length ? comments.map((c) => <article className="lifecycle-comment" key={c.id}><b>{members.find((m) => m.id === c.authorMemberId)?.name ?? `Member #${c.authorMemberId}`}</b><small>{new Date(c.createdAt).toLocaleString()}</small><p>{c.text}</p></article>) : <p className="lifecycle-muted">No comments recorded.</p>}<h3>History</h3>{history.length ? history.map((h) => <article className="lifecycle-event" key={h.id}><i /><div><b>{label(h.eventType)}</b><small>{new Date(h.occurredAt).toLocaleString()} · {members.find((m) => m.id === h.actorMemberId)?.name ?? `Member #${h.actorMemberId}`}</small>{h.newValue && <p>{h.previousValue ? `${h.previousValue} → ` : ''}{h.newValue}</p>}</div></article>) : <p className="lifecycle-muted">No history yet.</p>}</div>
       </>}</section></div></>
 }
-

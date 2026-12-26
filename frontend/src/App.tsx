@@ -1,7 +1,7 @@
 import { FormEvent, ReactNode, createContext, useContext, useEffect, useMemo, useState } from 'react'
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import {
-  Activity, AlertCircle, ArrowRight, ArrowUpRight, BarChart3,
+  Activity, AlertCircle, ArrowRight, ArrowUpRight,
   Boxes, CalendarDays, Check, ChevronDown, Clock3, Code2,
   FileText, GitBranch, GitPullRequest, LayoutDashboard, LoaderCircle, Menu, MessageSquareText,
   Plus, Search, Settings2, ShieldAlert, Sparkles, Users, X,
@@ -16,8 +16,6 @@ import type {
   Standup,
   Team,
   TeamPayload,
-  Leave,
-  LeavePayload,
   GitHubRepository,
   GitHubActivityPage,
   GitHubPullRequest,
@@ -86,7 +84,6 @@ export default function App() {
       <Route path="/standups" element={<RoleGate allow="lead"><Standups /></RoleGate>} />
       <Route path="/workspace" element={<BlockerWorkspace />} />
       <Route path="/tasks" element={<RoleGate allow="lead"><TaskAssignments audience="lead" /></RoleGate>} />
-      <Route path="/analytics" element={<RoleGate allow="lead"><Analytics /></RoleGate>} />
       <Route path="/integrations" element={<RoleGate allow="lead"><IntegrationsPage /></RoleGate>} />
       <Route path="/my-standups" element={<RoleGate allow="developer"><MyStandups /></RoleGate>} />
       <Route path="/my-tasks" element={<RoleGate allow="developer"><TaskAssignments audience="developer" /></RoleGate>} />
@@ -128,7 +125,6 @@ const leadLinks = [
   { to: '/standups', label: 'Standup monitoring', icon: FileText },
   { to: '/workspace', label: 'Blocker workspace', icon: ShieldAlert },
   { to: '/tasks', label: 'Task assignments', icon: Boxes },
-  { to: '/analytics', label: 'Analytics', icon: BarChart3 },
   { to: '/integrations', label: 'Integrations', icon: GitBranch },
 ]
 const developerLinks = [
@@ -208,7 +204,7 @@ function DeveloperOverview() {
   </>
 }
 
-function MissingInline({ id }: { id: string }) { return <div className="capability-note" id={id}><Sparkles size={15} /><div><b>Remaining backend gaps</b><p>Task workflows, GitHub integrations, blocker lifecycle, and AI blocker insights use live APIs; analytics is derived from live records. Leave management and report export have no backend endpoints in this project.</p></div><Link to="/tasks">View live tasks <ArrowRight size={13} /></Link></div> }
+function MissingInline({ id }: { id: string }) { return <div className="capability-note" id={id}><Sparkles size={15} /><div><b>Remaining backend gaps</b><p>Task workflows, GitHub integrations, blocker lifecycle, and AI blocker insights use live APIs. Leave management and report export have no backend endpoints in this project.</p></div><Link to="/tasks">View live tasks <ArrowRight size={13} /></Link></div> }
 
 function IntegrationsPage() {
   const { team, notify } = useApp()
@@ -631,7 +627,7 @@ function IntegrationsPage() {
 function TeamManagement() {
   const { teams, team, setTeam, refreshTeams, notify } = useApp(); const [tab, setTab] = useState<'teams' | 'members' | 'leave'>('teams'); const [loading, setLoading] = useState(false)
   const [teamForm, setTeamForm] = useState<TeamPayload>({ name: '', timezone: 'Asia/Kolkata', deadline: '09:30:00' })
-  const [memberForm, setMemberForm] = useState<MemberPayload>({ name: '', email: '', slackUserId: '' })
+  const [memberForm, setMemberForm] = useState<MemberPayload>({ name: '', email: '', slackUserId: '', skills: [] })
   const [members, setMembers] = useState<Member[]>([]); const [membersLoading, setMembersLoading] = useState(false); const [editTeam, setEditTeam] = useState<Team | null>(null); const [editMember, setEditMember] = useState<Member | null>(null)
   const loadMembers = async () => { if (!team) { setMembers([]); return }; setMembersLoading(true); try { const { data } = await api.get<Member[]>(`/api/teams/${team.id}/members`); setMembers(data) } catch (error) { notify(apiMessage(error), 'error') } finally { setMembersLoading(false) } }
   useEffect(() => { loadMembers() }, [team?.id])
@@ -646,7 +642,7 @@ function TeamManagement() {
   async function submitMember(e: FormEvent) {
     e.preventDefault(); if (!team) { notify('Select a team first.', 'error'); return }; setLoading(true); try {
       if (editMember) await api.put(`/api/teams/${team.id}/members/${editMember.id}`, memberForm); else await api.post(`/api/teams/${team.id}/members`, memberForm)
-      setMemberForm({ name: '', email: '', slackUserId: '' }); setEditMember(null); await loadMembers(); notify(editMember ? 'Member updated.' : 'Member added.')
+      setMemberForm({ name: '', email: '', slackUserId: '', skills: [] }); setEditMember(null); await loadMembers(); notify(editMember ? 'Member updated.' : 'Member added.')
     } catch (error) { notify(apiMessage(error), 'error') } finally { setLoading(false) }
   }
   async function deleteMember(item: Member) { if (!team || !window.confirm(`Remove ${item.name} from ${team.name}?`)) return; try { await api.delete(`/api/teams/${team.id}/members/${item.id}`); await loadMembers(); notify('Member removed.') } catch (error) { notify(apiMessage(error), 'error') } }
@@ -662,14 +658,17 @@ function TeamManagement() {
     try {
       const { data } = await api.get<Member>(`/api/teams/${team.id}/members/${item.id}`)
       setEditMember(data)
-      setMemberForm({ name: data.name, email: data.email, slackUserId: data.slackUserId ?? '' })
+      setMemberForm({ name: data.name, email: data.email, slackUserId: data.slackUserId ?? '', skills: data.skills ?? [] })
     } catch (error) { notify(apiMessage(error), 'error') }
   }
   return <><PageHeading eyebrow="WORKSPACE SETTINGS" title="Team management" subtitle="Manage workspaces, people, and upcoming leave tools." /><div className="tabs"><button className={tab === 'teams' ? 'selected' : ''} onClick={() => setTab('teams')}><Users size={15} />Teams <span>{teams.length}</span></button><button className={tab === 'members' ? 'selected' : ''} onClick={() => setTab('members')}><Code2 size={15} />Team members <span>{members.length}</span></button><button className={tab === 'leave' ? 'selected' : ''} onClick={() => setTab('leave')}><CalendarDays size={15} />Leave <span className="api-tab-label">API pending</span></button></div>
-    {tab === 'leave' ?<LeaveManagement />: tab === 'teams' ? <><div className="management-grid"><Panel><PanelTitle title={editTeam ? 'Edit team' : 'Create a team'} hint="Required fields mirror the backend request." /><form className="form-stack" onSubmit={submitTeam}><Field label="Team name"><input required value={teamForm.name} onChange={(e) => setTeamForm({ ...teamForm, name: e.target.value })} placeholder="Platform Engineering" /></Field><Field label="Team timezone"><input required value={teamForm.timezone} onChange={(e) => setTeamForm({ ...teamForm, timezone: e.target.value })} placeholder="Asia/Kolkata" /></Field><Field label="Daily standup deadline"><input required type="time" value={teamForm.deadline.slice(0, 5)} onChange={(e) => setTeamForm({ ...teamForm, deadline: `${e.target.value}:00` })} /></Field><div className="form-actions">{editTeam && <button type="button" className="button button-light" onClick={() => { setEditTeam(null); setTeamForm({ name: '', timezone: 'Asia/Kolkata', deadline: '09:30:00' }) }}>Cancel</button>}<button disabled={loading} className="button button-primary">{loading ? <LoaderCircle size={15} className="spin" /> : <Plus size={15} />}{editTeam ? 'Save changes' : 'Create team'}</button></div></form></Panel><Panel className="list-panel"><PanelTitle title="Your teams" hint={`${teams.length} workspace${teams.length === 1 ? '' : 's'}`} />{teams.map((item) => <div className={`team-row ${team?.id === item.id ? 'current' : ''}`} key={item.id}><button className="team-row-main" onClick={() => setTeam(item)}><span className="team-mark">{item.name.slice(0, 1)}</span><span><b>{item.name}</b><small>{item.timezone} · deadline {item.deadline.slice(0, 5)}</small></span>{team?.id === item.id && <span className="current-tag">CURRENT</span>}</button><button className="plain-action" title="Edit team" onClick={() => startEditTeam(item)}><Settings2 size={15} /></button><button className="plain-action danger" title="Delete team" onClick={() => deleteTeam(item)}><X size={15} /></button></div>)}{!teams.length && <EmptyState title="No teams yet" text="Create your first team using the form." />}</Panel></div><SlackSettings /></>
-      : <div className="management-grid"><Panel><PanelTitle title={editMember ? 'Edit team member' : 'Add a developer'} hint={team ? `Adding to ${team.name}` : 'Select a team from the sidebar first.'} /><form className="form-stack" onSubmit={submitMember}><Field label="Full name"><input required value={memberForm.name} onChange={(e) => setMemberForm({ ...memberForm, name: e.target.value })} placeholder="Alex Morgan" /></Field><Field label="Email address"><input required type="email" value={memberForm.email} onChange={(e) => setMemberForm({ ...memberForm, email: e.target.value })} placeholder="alex@company.com" /></Field><Field label="Slack user ID (optional)"><input value={memberForm.slackUserId ?? ''} onChange={(e) => setMemberForm({ ...memberForm, slackUserId: e.target.value })} placeholder="U012ABC34" /></Field><div className="role-support-note"><ShieldAlert size={15} /><span>The backend has no role field or role-management API. Team members are not assigned a Lead or Developer role here.</span></div><div className="form-actions">{editMember && <button type="button" className="button button-light" onClick={() => { setEditMember(null); setMemberForm({ name: '', email: '', slackUserId: '' }) }}>Cancel</button>}<button disabled={loading || !team} className="button button-primary">{loading ? <LoaderCircle size={15} className="spin" /> : <Plus size={15} />}{editMember ? 'Save changes' : 'Add developer'}</button></div></form></Panel><Panel className="list-panel"><PanelTitle title={team ? `${team.name} members` : 'Team members'} hint={team ? `${members.length} people` : 'Select a team first'} />{membersLoading ? <Loading /> : members.map((item, i) => <div className="member-row" key={item.id}><span className={`mini-avatar av-${i % 5}`}>{item.name.slice(0, 1)}</span><div className="member-row-info"><b>{item.name}</b><small>{item.email}</small></div><button className="plain-action" title="Edit member" onClick={() => startEditMember(item)}><Settings2 size={15} /></button><button className="plain-action danger" title="Remove member" onClick={() => deleteMember(item)}><X size={15} /></button></div>)}{!membersLoading && !members.length && <EmptyState title="No team members yet" text="Add developers using the form." />}</Panel></div>}
+    {tab === 'leave' ? <LeaveManagement teamName={team?.name} /> : tab === 'teams' ? <><div className="management-grid"><Panel><PanelTitle title={editTeam ? 'Edit team' : 'Create a team'} hint="Required fields mirror the backend request." /><form className="form-stack" onSubmit={submitTeam}><Field label="Team name"><input required value={teamForm.name} onChange={(e) => setTeamForm({ ...teamForm, name: e.target.value })} placeholder="Platform Engineering" /></Field><Field label="Team timezone"><input required value={teamForm.timezone} onChange={(e) => setTeamForm({ ...teamForm, timezone: e.target.value })} placeholder="Asia/Kolkata" /></Field><Field label="Daily standup deadline"><input required type="time" value={teamForm.deadline.slice(0, 5)} onChange={(e) => setTeamForm({ ...teamForm, deadline: `${e.target.value}:00` })} /></Field><div className="form-actions">{editTeam && <button type="button" className="button button-light" onClick={() => { setEditTeam(null); setTeamForm({ name: '', timezone: 'Asia/Kolkata', deadline: '09:30:00' }) }}>Cancel</button>}<button disabled={loading} className="button button-primary">{loading ? <LoaderCircle size={15} className="spin" /> : <Plus size={15} />}{editTeam ? 'Save changes' : 'Create team'}</button></div></form></Panel><Panel className="list-panel"><PanelTitle title="Your teams" hint={`${teams.length} workspace${teams.length === 1 ? '' : 's'}`} />{teams.map((item) => <div className={`team-row ${team?.id === item.id ? 'current' : ''}`} key={item.id}><button className="team-row-main" onClick={() => setTeam(item)}><span className="team-mark">{item.name.slice(0, 1)}</span><span><b>{item.name}</b><small>{item.timezone} · deadline {item.deadline.slice(0, 5)}</small></span>{team?.id === item.id && <span className="current-tag">CURRENT</span>}</button><button className="plain-action" title="Edit team" onClick={() => startEditTeam(item)}><Settings2 size={15} /></button><button className="plain-action danger" title="Delete team" onClick={() => deleteTeam(item)}><X size={15} /></button></div>)}{!teams.length && <EmptyState title="No teams yet" text="Create your first team using the form." />}</Panel></div><SlackSettings /></>
+      : <div className="management-grid"><Panel><PanelTitle title={editMember ? 'Edit team member' : 'Add a developer'} hint={team ? `Adding to ${team.name}` : 'Select a team from the sidebar first.'} /><form className="form-stack" onSubmit={submitMember}><Field label="Full name"><input required value={memberForm.name} onChange={(e) => setMemberForm({ ...memberForm, name: e.target.value })} placeholder="Alex Morgan" /></Field><Field label="Email address"><input required type="email" value={memberForm.email} onChange={(e) => setMemberForm({ ...memberForm, email: e.target.value })} placeholder="alex@company.com" /></Field><Field label="Slack user ID (optional)"><input value={memberForm.slackUserId ?? ''} onChange={(e) => setMemberForm({ ...memberForm, slackUserId: e.target.value })} placeholder="U012ABC34" /></Field><Field label="Technical skills (comma-separated)"><input value={(memberForm.skills ?? []).join(', ')} onChange={(e) => setMemberForm({ ...memberForm, skills: e.target.value.split(',').map((skill) => skill.trim()).filter(Boolean) })} placeholder="Java, Spring Boot, SQL" /></Field><div className="role-support-note"><ShieldAlert size={15} /><span>The backend has no role field or role-management API. Team members are not assigned a Lead or Developer role here.</span></div><div className="form-actions">{editMember && <button type="button" className="button button-light" onClick={() => { setEditMember(null); setMemberForm({ name: '', email: '', slackUserId: '', skills: [] }) }}>Cancel</button>}<button disabled={loading || !team} className="button button-primary">{loading ? <LoaderCircle size={15} className="spin" /> : <Plus size={15} />}{editMember ? 'Save changes' : 'Add developer'}</button></div></form></Panel><Panel className="list-panel"><PanelTitle title={team ? `${team.name} members` : 'Team members'} hint={team ? `${members.length} people` : 'Select a team first'} />{membersLoading ? <Loading /> : members.map((item, i) => <div className="member-row" key={item.id}><span className={`mini-avatar av-${i % 5}`}>{item.name.slice(0, 1)}</span><div className="member-row-info"><b>{item.name}</b><small>{item.email}</small><small>{item.skills?.length ? `Skills: ${item.skills.join(', ')}` : 'No skills added'}</small></div><button className="plain-action" title="Edit member" onClick={() => startEditMember(item)}><Settings2 size={15} /></button><button className="plain-action danger" title="Remove member" onClick={() => deleteMember(item)}><X size={15} /></button></div>)}{!membersLoading && !members.length && <EmptyState title="No team members yet" text="Add developers using the form." />}</Panel></div>}
   </>
 }
+
+function LeaveManagement({ teamName }: { teamName?: string }) {
+  return <Panel><PanelTitle title="Leave management" hint={teamName ? `For ${teamName}` : 'Select a team'} /><div className="gap-banner"><span><CalendarDays size={18} /></span><div><b>Leave data is not available from the backend yet.</b><p>No leave endpoint exists in the supplied Spring API, so this page shows no sample records and cannot save leave requests.</p></div></div></Panel>
 
 function LeaveManagement() {
   const { team, notify } = useApp()
@@ -909,8 +908,8 @@ function LeaveManagement() {
       )}
     </Panel>
   )
-}
 
+}
 
 type SlackChannel = { id: string; name: string }
 
@@ -1109,6 +1108,9 @@ function Standups() {
       <th>Claim verification</th></tr></thead><tbody>{results.map((item) => {
         const person = members.data?.find((m) => m.id === item.memberId); return <tr key={item.id}><td><span className="table-person"><span className="mini-avatar av-1">{person?.name.slice(0, 1) ?? 'D'}</span><b>{person?.name ?? `Member #${item.memberId}`}</b></span></td><td>{shortDate(item.standupDate)}</td><td className="cell-copy">{item.yesterday}</td><td className="cell-copy">{item.today}</td><td className="cell-copy">{item.blockers || <span className="muted">None reported</span>}</td><td><StatusPill status={item.status} /></td><td>
           <button
+
+            className="button button-light button-sm"
+
           className="button button-light button-sm"          
             type="button"
             disabled={verifyingId === item.id}
@@ -1122,21 +1124,21 @@ function Standups() {
       {Object.values(verifications).map((verification) => (
         <div className="panel" key={verification.standupId} style={{ marginTop: 16 }}>
           <h3>Claim Verification — Standup #{verification.standupId}</h3>
-      
+
           <p>
             <strong>Status: </strong>
             <StatusPill status={verification.status} />
           </p>
-      
+
           <p>{verification.explanation}</p>
-      
+
           <p>
             <strong>Matching terms: </strong>
             {verification.matchingTerms.length
               ? verification.matchingTerms.join(', ')
               : 'None'}
           </p>
-      
+
           <h4>Matching Commits ({verification.evidence.length})</h4>
           {verification.evidence.length ? (
             <ul>
@@ -1149,7 +1151,7 @@ function Standups() {
               ))}
             </ul>
           ) : <p>No matching commits found.</p>}
-      
+
           <h4>Pull Requests ({verification.pullRequestEvidence.length})</h4>
           {verification.pullRequestEvidence.length ? (
             <ul>
@@ -1163,7 +1165,7 @@ function Standups() {
               ))}
             </ul>
           ) : <p>No matching pull requests found.</p>}
-      
+
           <h4>Reviews ({verification.reviewEvidence.length})</h4>
           {verification.reviewEvidence.length ? (
             <ul>
@@ -1204,22 +1206,4 @@ function BlockerList({ items, members, compact = false }: { items: Blocker[]; me
   if (!items.length) return <EmptyState icon={<Check size={20} />} title="Nothing to track here" text="New blocker records will appear after a standup reports one." />
   return <div className={`blocker-list ${compact ? 'compact' : ''}`}>{items.map((item) => { const person = members.find((m) => m.id === item.memberId); return <article className="blocker-item" key={item.id}><div className="blocker-symbol"><ShieldAlert size={17} /></div><div className="blocker-content"><div className="blocker-title-row"><b>{item.description}</b><StatusPill status={item.status} /></div><div className="blocker-meta"><span>{person?.name ?? `Member #${item.memberId}`}</span><span className="meta-dot" /><span>First reported {timeAgo(item.firstReportedAt)}</span><span className="meta-dot" /><span>{item.consecutiveDays} consecutive day{item.consecutiveDays === 1 ? '' : 's'}</span></div>{!compact && <div className="blocker-footer"><span>Last updated {timeAgo(item.lastReportedAt)}</span><span>Standup #{item.standupId}</span></div>}</div></article> })}</div>
 }
-
-function Analytics() {
-  const { team } = useApp(); const tid = team?.id; const blockers = useLoad<Blocker[]>(tid ? `/api/teams/${tid}/blockers` : null, [tid]); const members = useLoad<Member[]>(tid ? `/api/teams/${tid}/members` : null, [tid]); const tasks = useLoad<Task[]>(tid ? `/api/teams/${tid}/tasks` : null, [tid])
-  const [from, setFrom] = useState(() => { const d = new Date(); d.setDate(d.getDate() - 13); return d.toISOString().slice(0, 10) }); const [to, setTo] = useState(today())
-  const standups = useLoad<Standup[]>(tid ? `/api/teams/${tid}/standups?from=${from}&to=${to}` : null, [tid, from, to])
-  const chart = useMemo(() => { const grouped = new Map<string, { day: string; onTime: number; late: number }>(); for (const item of standups.data ?? []) { const day = grouped.get(item.standupDate) ?? { day: item.standupDate.slice(5), onTime: 0, late: 0 }; item.status === 'ON_TIME' ? day.onTime++ : day.late++; grouped.set(item.standupDate, day) }; return [...grouped.values()] }, [standups.data])
-  const completedTasks = (tasks.data ?? []).filter((task) => task.status === 'COMPLETED').length
-  const completion = tasks.data?.length ? `${Math.round(completedTasks / tasks.data.length * 100)}%` : '—'
-  return <><PageHeading eyebrow="LIVE REPORTING" title="Analytics" subtitle="Standup, blocker, and task summaries from current backend records." right={<div className="date-range"><input aria-label="From date" type="date" value={from} onChange={(e) => setFrom(e.target.value)} /><span>to</span><input aria-label="To date" type="date" value={to} onChange={(e) => setTo(e.target.value)} /></div>} />
-    <div className="metric-grid"><Metric label="Team members" value={members.loading ? '…' : members.data?.length ?? 0} detail="Current members" icon={<Users size={18} />} /><Metric label="Standups in period" value={standups.loading ? '…' : standups.data?.length ?? 0} detail={`${shortDate(from)} – ${shortDate(to)}`} icon={<FileText size={18} />} tone="blue" /><Metric label="Blockers in records" value={blockers.loading ? '…' : blockers.data?.length ?? 0} detail="Current blocker data" icon={<ShieldAlert size={18} />} tone="amber" /><Metric label="Task completion" value={tasks.loading ? '…' : completion} detail={`${completedTasks} of ${tasks.data?.length ?? 0} live tasks complete`} icon={<Boxes size={18} />} tone="green" /></div>
-    <Panel className="analytics-panel"><PanelTitle title="Standup submissions" hint="Count of actual submissions by reported status and date" />{standups.loading ? <Loading /> : standups.error ? <ErrorCard text={standups.error} retry={standups.reload} /> : chart.length ? <div className="large-chart"><ResponsiveContainer width="100%" height={285}><AreaChart data={chart} margin={{ left: -20, right: 10, top: 15 }}><defs><linearGradient id="on-time-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#46b990" stopOpacity={0.2} /><stop offset="95%" stopColor="#46b990" stopOpacity={0} /></linearGradient></defs><CartesianGrid vertical={false} stroke="#edf0f5" /><XAxis dataKey="day" axisLine={false} tickLine={false} tick={{ fill: '#858ca0', fontSize: 11 }} /><YAxis allowDecimals={false} axisLine={false} tickLine={false} tick={{ fill: '#858ca0', fontSize: 11 }} /><Tooltip /><Area type="monotone" dataKey="onTime" name="On time" stroke="#46b990" strokeWidth={2.5} fill="url(#on-time-fill)" /><Area type="monotone" dataKey="late" name="Late" stroke="#f1a34f" strokeWidth={2.5} fill="transparent" /></AreaChart></ResponsiveContainer><div className="chart-legend"><span><i className="legend-green" />On time</span><span><i className="legend-amber" />Late</span></div></div> : <EmptyState title="No standup data in this period" text="Choose another date range or check back after the team submits updates." />}</Panel><TaskReport tasks={tasks.data ?? []} loading={tasks.loading} error={tasks.error} retry={tasks.reload} /><MissingInline id="backend-gaps" /></>
-}
-
-function TaskReport({ tasks, loading, error, retry }: { tasks: Task[]; loading: boolean; error: string | null; retry: () => void }) {
-  const statuses: Task['status'][] = ['TODO', 'IN_PROGRESS', 'BLOCKED', 'COMPLETED']
-  return <Panel className="report-plan"><PanelTitle title="Task status distribution" hint="Counts calculated from live team task records" />{loading ? <Loading /> : error ? <ErrorCard text={error} retry={retry} /> : tasks.length ? <div className="demo-task-distribution">{statuses.map((status) => { const count = tasks.filter((task) => task.status === status).length; return <div className="distribution-row" key={status}><span>{statusLabel(status)}</span><div><i style={{ width: `${Math.round(count / tasks.length * 100)}%` }} /></div><strong>{count}</strong></div> })}</div> : <EmptyState icon={<Boxes size={20} />} title="No tasks to summarize" text="Task analytics will appear after tasks are created." />}</Panel>
-}
-
 

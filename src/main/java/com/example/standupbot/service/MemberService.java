@@ -60,6 +60,7 @@ public class MemberService {
         member.setTeam(team);
         member.setName(request.getName());
         member.setEmail(request.getEmail());
+        member.setRole(request.getRole());
         userAccountRepository.findByEmailIgnoreCase(request.getEmail()).ifPresent(member::setUserAccount);
         member.setSlackUserId(request.getSlackUserId());
         member.setCreatedAt(LocalDateTime.now());
@@ -121,6 +122,7 @@ public class MemberService {
 
         member.setName(request.getName());
         member.setEmail(request.getEmail());
+        member.setRole(member.getRole());
         member.setUserAccount(userAccountRepository.findByEmailIgnoreCase(request.getEmail()).orElse(null));
         member.setSlackUserId(request.getSlackUserId());
         member.setSkills(normalizeSkills(request.getSkills()));
